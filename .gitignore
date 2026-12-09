@@ -1,0 +1,74 @@
+# Environments & Secrets
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.keychain*
+
+# Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# SQLite Databases & Local Backups
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+lecturenote_backup_*.zip
+safety_pre_restore_*.zip
+backups/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+*.tsbuildinfo
+*.local
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# IDEs, Agents & OS
+.DS_Store
+.vscode/
+.idea/
+.antigravity/
+.gemini/
+*.swp
+*.swo
+
+# Runtime Logs, PIDs & Private User Storage
+*.log
+logs/
+.lecturenote_runtime/
+.takenotes_runtime/
+storage/
+backend/storage/
+
+# Internal Local-Only Audit Reports & Checklists
+PHASE_*.md
+LOCAL_RELEASE_CHECKLIST.md
+GITHUB_PUBLISHING_REPORT_LOCAL.md
+docs/END_TO_END_TEST_REPORT.md
+docs/SECURITY_AUDIT.md
