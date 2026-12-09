@@ -1,0 +1,339 @@
+import { useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Code2,
+  Cpu,
+  FileCode,
+  FileText,
+  Layers,
+  PenTool,
+  PlaySquare,
+  Sparkles,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Footer } from '@/components/layout/Footer';
+import { PublicNavbar } from '@/components/layout/PublicNavbar';
+import { Alert } from '@/components/ui/Alert';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card, CardContent } from '@/components/ui/Card';
+import { useInitializeDemoMutation, useStartDemoSessionMutation } from '@/hooks/useDemo';
+import { ApiClientError } from '@/services/apiClient';
+import { useAuthStore } from '@/stores/authStore';
+
+const features = [
+  {
+    icon: PlaySquare,
+    title: 'Single Videos & Full Playlists',
+    description:
+      'Designed for standalone lectures or semester-long YouTube playlists with coherent cross-lecture organization.',
+  },
+  {
+    icon: Layers,
+    title: 'Preserves Teaching Sequence',
+    description:
+      'Follows the professor’s progression—definitions, derivations, worked examples, and key takeaways in order.',
+  },
+  {
+    icon: Cpu,
+    title: 'Provider-Independent AI Core',
+    description:
+      'Decoupled adapter registry ready for Gemini, OpenAI, Anthropic, OpenRouter, and local Ollama models.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Diagrams, Equations & Examples',
+    description:
+      'Architected to capture board diagrams, mathematical notation, and step-by-step problem walkthroughs.',
+  },
+];
+
+const steps = [
+  {
+    step: '01',
+    title: 'Add a Lecture or Playlist',
+    description: 'Create a project workspace and link a YouTube lecture video or course playlist.',
+  },
+  {
+    step: '02',
+    title: 'Configure Study Preferences',
+    description:
+      'Choose target language, teaching-style emphasis, and your preferred note output format.',
+  },
+  {
+    step: '03',
+    title: 'Export Structured Notes',
+    description:
+      'Generate clean study material across PDF, Markdown, interactive HTML, or handwritten formats.',
+  },
+];
+
+const formats = [
+  {
+    icon: PenTool,
+    title: 'Realistic Handwritten Notes',
+    tag: 'Planned',
+    preview:
+      'Natural ink strokes, margins, and underlined theorems styled like neat notebook pages.',
+  },
+  {
+    icon: BookOpen,
+    title: 'Personalized Handwriting',
+    tag: 'Planned',
+    preview:
+      'Synthesized notes tailored to your own handwriting profile for familiar study review.',
+  },
+  {
+    icon: FileText,
+    title: 'Professional PDF',
+    tag: 'Planned',
+    preview:
+      'Typeset academic handouts with table of contents, callout boxes, and clear sectioning.',
+  },
+  {
+    icon: FileCode,
+    title: 'TXT & Markdown',
+    tag: 'Planned',
+    preview: 'Portable plain-text and Obsidian/Notion-ready Markdown with LaTeX equation blocks.',
+  },
+  {
+    icon: Code2,
+    title: 'Interactive HTML/CSS',
+    tag: 'Planned',
+    preview: 'Collapsible concept checks, timestamp anchors, and responsive web study guides.',
+  },
+  {
+    icon: Layers,
+    title: 'Diagrams & Worked Examples',
+    tag: 'Planned',
+    preview:
+      'Clean visual explanations paired directly beside the lecture concepts they illustrate.',
+  },
+];
+
+export function LandingPage() {
+  const navigate = useNavigate();
+  const token = useAuthStore((state) => state.token);
+  const startDemoSession = useStartDemoSessionMutation();
+  const initUserDemo = useInitializeDemoMutation();
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  const handleExploreDemo = async () => {
+    setDemoError(null);
+    try {
+      if (token) {
+        const res = await initUserDemo.mutateAsync();
+        if (res.project?.id) {
+          navigate(`/projects/${res.project.id}`);
+          return;
+        }
+        navigate('/dashboard');
+      } else {
+        const session = await startDemoSession.mutateAsync();
+        if (session.demo.project?.id) {
+          navigate(`/projects/${session.demo.project.id}`);
+          return;
+        }
+        navigate('/dashboard');
+      }
+    } catch (err) {
+      setDemoError(err instanceof ApiClientError ? err.message : 'Could not open offline demo.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <PublicNavbar />
+
+      {/* Hero Section */}
+      <section className="border-b border-slate-200/80 bg-slate-50/70 py-16 sm:py-24 dark:border-slate-800 dark:bg-slate-900/30">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-3xl text-center">
+            <Badge variant="indigo" className="mb-5">
+              Offline Ready &bull; Local Study Workspace
+            </Badge>
+            <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
+              Turn Video Lectures into Structured,{' '}
+              <span className="text-indigo-600 dark:text-indigo-400">Teaching-Faithful Notes</span>
+            </h1>
+            <p className="mt-6 text-lg leading-relaxed text-slate-600 dark:text-slate-300">
+              Turn Every Lecture Into Better Notes &mdash; transform lectures into structured study
+              notes, personalized handwritten pages, and study documents while preserving the
+              instructor&apos;s exact sequence.
+            </p>
+            {demoError && (
+              <Alert variant="error" className="mx-auto mt-5 max-w-xl text-left">
+                {demoError}
+              </Alert>
+            )}
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
+              <Link to="/register?next=onboarding" className="w-full sm:w-auto">
+                <Button size="lg" className="w-full sm:w-auto">
+                  Create Free Account
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Link>
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full sm:w-auto"
+                isLoading={startDemoSession.isPending || initUserDemo.isPending}
+                onClick={() => void handleExploreDemo()}
+              >
+                Explore Demo
+              </Button>
+              <Link to="/welcome" className="w-full sm:w-auto">
+                <Button variant="ghost" size="lg" className="w-full sm:w-auto">
+                  Tour &amp; Capabilities
+                </Button>
+              </Link>
+              <Link to="/login" className="w-full sm:w-auto">
+                <Button variant="ghost" size="lg" className="w-full sm:w-auto">
+                  Sign in to Workspace
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Feature Highlights */}
+      <section id="features" className="py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+              Built for Serious Coursework
+            </h2>
+            <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
+              Instead of shallow summaries that lose nuance, TakeNotes is architected to keep every
+              conceptual bridge intact.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {features.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <Card
+                  key={feature.title}
+                  className="transition-colors hover:border-indigo-300 dark:hover:border-indigo-700"
+                >
+                  <CardContent className="pt-6">
+                    <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {feature.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      {feature.description}
+                    </p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works */}
+      <section
+        id="how-it-works"
+        className="border-y border-slate-200/80 bg-slate-50/60 py-16 sm:py-20 dark:border-slate-800 dark:bg-slate-900/30"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+              How TakeNotes Works
+            </h2>
+            <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
+              A structured workflow from lecture source to study-ready deliverables.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {steps.map((item) => (
+              <Card key={item.step}>
+                <CardContent className="pt-6">
+                  <span className="inline-block font-mono text-xs font-semibold text-violet-600 dark:text-violet-400">
+                    STEP {item.step}
+                  </span>
+                  <h3 className="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {item.description}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Output Format Previews */}
+      <section id="formats" className="py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+              Output Formats Roadmap
+            </h2>
+            <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
+              Designed to export across the study formats students and educators rely on most.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {formats.map((format) => {
+              const Icon = format.icon;
+              return (
+                <Card key={format.title}>
+                  <CardContent className="pt-6">
+                    <div className="flex items-center justify-between">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <Badge variant="violet">{format.tag}</Badge>
+                    </div>
+                    <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {format.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      {format.preview}
+                    </p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Banner */}
+      <section className="border-t border-slate-200/80 bg-indigo-600 py-14 text-white dark:border-slate-800 dark:bg-indigo-950">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight">
+              Start Organizing Your Lecture Workspaces
+            </h2>
+            <p className="mt-1.5 text-sm text-indigo-100">
+              Create your account to explore the Phase 1 workspace, project management, and provider
+              status dashboard.
+            </p>
+          </div>
+          <Link to="/register">
+            <Button
+              size="lg"
+              className="bg-white text-indigo-700 hover:bg-indigo-50 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400"
+            >
+              Get Started Now
+            </Button>
+          </Link>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  );
+}
