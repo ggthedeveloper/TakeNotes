@@ -1,0 +1,82 @@
+# Render Blueprint Template — Do NOT apply automatically without review & secret injection.
+databases:
+  - name: lecturenote-postgres
+    plan: starter
+    databaseName: lecturenote_ai
+    user: lecturenote_prod
+    postgresMajorVersion: "16"
+
+services:
+  - type: redis
+    name: lecturenote-redis
+    plan: starter
+    maxmemoryPolicy: noeviction
+
+  - type: web
+    name: lecturenote-api
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.backend
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health/ready
+    preDeployCommand: alembic upgrade head
+    disk:
+      name: lecturenote-storage
+      mountPath: /var/lib/lecturenote/storage
+      sizeGB: 20
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lecturenote-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: lecturenote-redis
+          property: connectionString
+      - key: REDIS_ENABLED
+        value: "true"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: UPLOAD_STORAGE_DIR
+        value: /var/lib/lecturenote/storage/uploads
+      - key: HANDWRITING_STORAGE_DIR
+        value: /var/lib/lecturenote/storage/handwriting
+      - key: EXPORTS_STORAGE_DIR
+        value: /var/lib/lecturenote/storage/exports
+      - key: FRONTEND_URL
+        sync: false
+      - key: BACKEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+
+  - type: worker
+    name: lecturenote-worker
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.backend
+    dockerContext: ./backend
+    dockerCommand: python -m app.worker --interval-seconds 300
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lecturenote-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: lecturenote-redis
+          property: connectionString
+      - key: REDIS_ENABLED
+        value: "true"
+      - key: JWT_SECRET_KEY
+        sync: false

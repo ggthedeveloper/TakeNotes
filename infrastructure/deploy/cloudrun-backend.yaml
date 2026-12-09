@@ -1,0 +1,71 @@
+# Google Cloud Run Service Template (Knative Serving)
+# Replace PROJECT_ID, REGION, IMAGE_TAG, VPC connector, and Secret Manager bindings before deploying.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: lecturenote-api
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "10"
+        run.googleapis.com/vpc-access-connector: projects/PROJECT_ID/locations/REGION/connectors/lecturenote-vpc
+    spec:
+      containerConcurrency: 40
+      timeoutSeconds: 300
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT_ID/lecturenote/backend:IMAGE_TAG
+          ports:
+            - containerPort: 8000
+          env:
+            - name: APP_ENV
+              value: production
+            - name: DEBUG
+              value: "false"
+            - name: REDIS_ENABLED
+              value: "true"
+            - name: FRONTEND_URL
+              value: https://app.example.com
+            - name: BACKEND_URL
+              value: https://api.example.com
+            - name: CORS_ORIGINS
+              value: https://app.example.com
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: lecturenote-database-url
+                  key: latest
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: lecturenote-redis-url
+                  key: latest
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lecturenote-jwt-secret
+                  key: latest
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lecturenote-gemini-key
+                  key: latest
+          startupProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            periodSeconds: 15
+          resources:
+            limits:
+              cpu: "2"
+              memory: "2Gi"
