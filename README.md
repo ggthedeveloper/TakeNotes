@@ -107,7 +107,7 @@ Prerequisites:
    cd ..
    ```
 
-4. Optionally copy the example environment template (safe defaults are ready for local mock mode without edits):
+4. Optionally copy the example environment template (defaults to local SQLite, `REDIS_ENABLED=false`, and offline `mock` mode without requiring external services; PostgreSQL/Redis settings remain available commented in `.env.example`):
    ```bash
    cp .env.example .env
    ```

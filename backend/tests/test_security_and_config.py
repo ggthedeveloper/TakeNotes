@@ -80,3 +80,23 @@ def test_secret_redacting_log_filter() -> None:
     assert "super-secret-token-value" not in record.msg
     assert "sk-1234567890abcdef" not in record.msg
     assert "[REDACTED]" in record.msg
+
+
+def test_clean_local_defaults_and_env_example_use_sqlite_and_disabled_redis(tmp_path) -> None:
+    from pathlib import Path
+
+    env_example = Path(__file__).resolve().parents[2] / ".env.example"
+    assert env_example.is_file()
+
+    temp_env = tmp_path / ".env"
+    temp_env.write_text(env_example.read_text(encoding="utf-8"), encoding="utf-8")
+
+    clean_defaults = Settings(_env_file=None)
+    assert clean_defaults.DATABASE_URL.startswith("sqlite:///")
+    assert clean_defaults.REDIS_ENABLED is False
+    assert clean_defaults.AI_DEFAULT_PROVIDER == "mock"
+
+    example_settings = Settings(_env_file=temp_env)
+    assert example_settings.DATABASE_URL.startswith("sqlite:///")
+    assert example_settings.REDIS_ENABLED is False
+    assert example_settings.AI_DEFAULT_PROVIDER == "mock"
