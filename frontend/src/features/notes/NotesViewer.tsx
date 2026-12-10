@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import katex from 'katex';
 import {
   AlertTriangle,
   BookMarked,
   CheckCircle2,
   Clock,
+  Code2,
   Eye,
   HelpCircle,
   Lightbulb,
@@ -22,6 +24,382 @@ function formatTimestamp(seconds: number): string {
   const mins = Math.floor(whole / 60);
   const secs = whole % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function stripMathDelimiters(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length > 4) {
+    return trimmed.slice(2, -2).trim();
+  }
+  if (trimmed.startsWith('$') && trimmed.endsWith('$') && trimmed.length > 2) {
+    return trimmed.slice(1, -1).trim();
+  }
+  if (trimmed.startsWith('\\[') && trimmed.endsWith('\\]') && trimmed.length > 4) {
+    return trimmed.slice(2, -2).trim();
+  }
+  if (trimmed.startsWith('\\(') && trimmed.endsWith('\\)') && trimmed.length > 4) {
+    return trimmed.slice(2, -2).trim();
+  }
+  return trimmed;
+}
+
+function MathFormula({
+  latex,
+  displayMode = true,
+  className = '',
+}: {
+  latex: string;
+  displayMode?: boolean;
+  className?: string;
+}) {
+  const renderedHtml = useMemo(() => {
+    const cleanExpr = stripMathDelimiters(latex);
+    if (!cleanExpr) return null;
+    try {
+      return katex.renderToString(cleanExpr, {
+        displayMode,
+        throwOnError: true,
+        strict: 'ignore',
+        trust: false,
+        maxExpand: 200,
+        output: 'html',
+      });
+    } catch {
+      return null;
+    }
+  }, [latex, displayMode]);
+
+  if (!renderedHtml) {
+    if (latex.includes('$') || latex.includes('\\(') || latex.includes('\\[')) {
+      return (
+        <div
+          className={`max-w-full overflow-x-auto rounded-lg bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 ${className}`}
+        >
+          <RichMathText text={latex} />
+        </div>
+      );
+    }
+    return (
+      <pre
+        className={`mt-2 max-w-full overflow-x-auto rounded-lg bg-white px-3.5 py-2.5 font-mono text-sm text-indigo-900 dark:bg-slate-950 dark:text-indigo-200 ${className}`}
+      >
+        {latex}
+      </pre>
+    );
+  }
+
+  return (
+    <div
+      className={`max-w-full overflow-x-auto rounded-lg bg-white px-3.5 py-2.5 text-slate-900 dark:bg-slate-950 dark:text-slate-100 ${className}`}
+      // Output strictly sanitized by KaTeX with trust: false (no scripts or unsafe links)
+      dangerouslySetInnerHTML={{ __html: renderedHtml }}
+    />
+  );
+}
+
+const RICH_MATH_TOKEN_RE =
+  /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)(?:\\.|[^$\n])+?(?<!\s)\$)/g;
+
+function renderInlineOrDisplayMathToken(token: string, key: number): React.ReactNode {
+  const isDisplay =
+    (token.startsWith('$$') && token.endsWith('$$')) ||
+    (token.startsWith('\\[') && token.endsWith('\\]'));
+  const rawInner = token.startsWith('$') && !token.startsWith('$$') ? token.slice(1, -1) : token;
+  if (token.startsWith('$') && !token.startsWith('$$')) {
+    if (!rawInner || /^\s|\s$/.test(rawInner) || /^\d[\d,.-]*$/.test(rawInner)) {
+      return token;
+    }
+  }
+  const inner = stripMathDelimiters(token);
+  if (!inner) return token;
+  try {
+    const html = katex.renderToString(inner, {
+      displayMode: isDisplay,
+      throwOnError: true,
+      strict: 'ignore',
+      trust: false,
+      maxExpand: 200,
+      output: 'html',
+    });
+    if (isDisplay) {
+      return (
+        <span
+          key={key}
+          className="my-2 block max-w-full overflow-x-auto"
+          // Output strictly sanitized by KaTeX with trust: false (no scripts or unsafe links)
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      );
+    }
+    return (
+      <span
+        key={key}
+        className="inline-block max-w-full align-baseline"
+        // Output strictly sanitized by KaTeX with trust: false (no scripts or unsafe links)
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  } catch {
+    return token;
+  }
+}
+
+function RichMathText({ text }: { text: string }) {
+  const parts = useMemo(() => {
+    if (!text.includes('$') && !text.includes('\\(') && !text.includes('\\[')) {
+      return null;
+    }
+    const nodes: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let key = 0;
+    RICH_MATH_TOKEN_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = RICH_MATH_TOKEN_RE.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        nodes.push(text.slice(lastIndex, match.index));
+      }
+      nodes.push(renderInlineOrDisplayMathToken(match[0], key++));
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex === 0) return null;
+    if (lastIndex < text.length) {
+      nodes.push(text.slice(lastIndex));
+    }
+    return nodes;
+  }, [text]);
+
+  if (!parts) return <>{text}</>;
+  return <>{parts}</>;
+}
+
+interface ParsedMermaidGraph {
+  nodes: Array<{ id: string; label: string }>;
+  edges: Array<{ src: string; dst: string; dashed: boolean }>;
+}
+
+function parseMermaidGraph(mermaidCode: string): ParsedMermaidGraph {
+  const nodes = new Map<string, string>();
+  const edges: Array<{ src: string; dst: string; dashed: boolean }> = [];
+
+  const nodeRe = /([A-Za-z0-9_]+)\s*(?:\["?([^"\]]+)"?\]|\("?([^")]+)"?\)|\{"?([^"}]+)"?\})/g;
+  const bracketStripRe = /\["?[^"\]]+"?\]|\("?[^")]+"?\)|\{"?[^"}]+["}]/g;
+  const edgeRe = /([A-Za-z0-9_]+)\s*(-->|-.->|==>)(?:\|[^|]*\|)?\s*([A-Za-z0-9_]+)/g;
+
+  for (const rawLine of mermaidCode.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (
+      !line ||
+      line.startsWith('flowchart') ||
+      line.startsWith('graph') ||
+      line.startsWith('sequenceDiagram') ||
+      line.startsWith('mindmap') ||
+      line.startsWith('%%')
+    ) {
+      continue;
+    }
+
+    nodeRe.lastIndex = 0;
+    let nodeMatch: RegExpExecArray | null;
+    while ((nodeMatch = nodeRe.exec(line)) !== null) {
+      const id = nodeMatch[1];
+      const lbl = (nodeMatch[2] || nodeMatch[3] || nodeMatch[4] || id).trim();
+      if (!nodes.has(id)) nodes.set(id, lbl);
+    }
+
+    const cleanedEdgeLine = line.replace(bracketStripRe, '');
+    edgeRe.lastIndex = 0;
+    let edgeMatch: RegExpExecArray | null;
+    while ((edgeMatch = edgeRe.exec(cleanedEdgeLine)) !== null) {
+      const src = edgeMatch[1];
+      const arrow = edgeMatch[2];
+      const dst = edgeMatch[3];
+      if (!nodes.has(src)) nodes.set(src, src);
+      if (!nodes.has(dst)) nodes.set(dst, dst);
+      edges.push({ src, dst, dashed: arrow.includes('.') });
+    }
+  }
+
+  return {
+    nodes: Array.from(nodes.entries()).map(([id, label]) => ({ id, label })),
+    edges,
+  };
+}
+
+function MermaidDiagramCard({
+  diagram,
+  refChip,
+}: {
+  diagram: NonNullable<NotesContentBlock['diagram']>;
+  refChip: React.ReactNode;
+}) {
+  const [showSource, setShowSource] = useState(false);
+  const uid = useId().replace(/:/g, '');
+  const markerId = `tn-arrow-${uid}`;
+  const parsed = useMemo(() => parseMermaidGraph(diagram.mermaid_code), [diagram.mermaid_code]);
+
+  const nodes = useMemo(() => {
+    if (parsed.nodes.length > 0) return parsed.nodes;
+    if (diagram.concept_labels.length > 0) {
+      return diagram.concept_labels
+        .slice(0, 6)
+        .map((lbl, idx) => ({ id: `N${idx + 1}`, label: lbl }));
+    }
+    return [];
+  }, [parsed.nodes, diagram.concept_labels]);
+
+  const cols = nodes.length >= 4 ? 2 : 1;
+  const rows = Math.max(1, Math.ceil(nodes.length / cols));
+  const boxW = 240;
+  const boxH = 54;
+  const gapX = 52;
+  const gapY = 40;
+  const padX = 24;
+  const padY = 44;
+  const svgW = padX * 2 + cols * boxW + Math.max(0, cols - 1) * gapX;
+  const svgH = padY + rows * boxH + Math.max(0, rows - 1) * gapY + 24;
+
+  const positions = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>();
+    nodes.forEach((n, idx) => {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      map.set(n.id, {
+        x: padX + c * (boxW + gapX),
+        y: padY + r * (boxH + gapY),
+      });
+    });
+    return map;
+  }, [nodes, cols]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {diagram.title}
+          </span>
+          <Badge variant={diagram.is_grounded ? 'emerald' : 'amber'}>
+            {diagram.is_grounded ? 'Grounded Diagram' : 'Unverified Diagram'}
+          </Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {nodes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowSource((v) => !v)}
+              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Code2 className="h-3 w-3" />
+              {showSource ? 'View Diagram' : 'View Source'}
+            </button>
+          )}
+          {refChip}
+        </div>
+      </div>
+
+      {nodes.length > 0 && !showSource ? (
+        <div className="mt-2.5 w-full overflow-x-auto rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-950">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            role="img"
+            aria-label={diagram.title}
+            className="mx-auto h-auto w-full max-w-full"
+          >
+            <defs>
+              <marker
+                id={markerId}
+                markerWidth="10"
+                markerHeight="10"
+                refX="8"
+                refY="3"
+                orient="auto"
+              >
+                <path d="M0,0 L0,6 L9,3 z" fill="#4f46e5" />
+              </marker>
+            </defs>
+            <rect x={0} y={0} width={svgW} height={svgH} rx={10} fill="#f8fafc" stroke="#cbd5e1" />
+            <text
+              x={padX}
+              y={24}
+              fontFamily="system-ui, -apple-system, sans-serif"
+              fontSize={13}
+              fontWeight={700}
+              fill="#1e293b"
+            >
+              {diagram.title}
+            </text>
+            {parsed.edges.map((edge, idx) => {
+              const s = positions.get(edge.src);
+              const d = positions.get(edge.dst);
+              if (!s || !d) return null;
+              let x1 = s.x + boxW / 2;
+              let y1 = s.y + boxH;
+              let x2 = d.x + boxW / 2;
+              let y2 = d.y;
+              if (y1 >= y2) {
+                y1 = s.y + boxH / 2;
+                y2 = d.y + boxH / 2;
+                x1 = d.x > s.x ? s.x + boxW : s.x;
+                x2 = d.x > s.x ? d.x : d.x + boxW;
+              }
+              return (
+                <line
+                  key={`${edge.src}-${edge.dst}-${idx}`}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#4f46e5"
+                  strokeWidth={2}
+                  strokeDasharray={edge.dashed ? '5,4' : undefined}
+                  markerEnd={`url(#${markerId})`}
+                />
+              );
+            })}
+            {nodes.map((node) => {
+              const pos = positions.get(node.id);
+              if (!pos) return null;
+              const shortLbl =
+                node.label.length > 32 ? `${node.label.slice(0, 32)}...` : node.label;
+              return (
+                <g key={node.id}>
+                  <rect
+                    x={pos.x}
+                    y={pos.y}
+                    width={boxW}
+                    height={boxH}
+                    rx={8}
+                    fill="#ffffff"
+                    stroke="#6366f1"
+                    strokeWidth={1.6}
+                  />
+                  <text
+                    x={pos.x + boxW / 2}
+                    y={pos.y + boxH / 2 + 4}
+                    textAnchor="middle"
+                    fontFamily="system-ui, -apple-system, sans-serif"
+                    fontSize={12}
+                    fontWeight={600}
+                    fill="#0f172a"
+                  >
+                    {shortLbl}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      ) : (
+        <pre className="mt-2.5 max-w-full overflow-x-auto rounded-lg border border-slate-200 bg-white p-3 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
+          {diagram.mermaid_code}
+        </pre>
+      )}
+      {diagram.caption && (
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{diagram.caption}</p>
+      )}
+    </div>
+  );
 }
 
 function VerificationBadge({ status }: { status: NotesVerificationStatus | null | undefined }) {
@@ -118,7 +496,7 @@ function ContentBlockView({
           {refChip}
         </div>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-          {block.text}
+          <RichMathText text={block.text} />
         </p>
       </div>
     );
@@ -137,9 +515,11 @@ function ContentBlockView({
           </div>
           {refChip}
         </div>
-        <pre className="mt-2.5 overflow-x-auto rounded-lg bg-white px-3.5 py-2.5 font-mono text-sm text-indigo-900 dark:bg-slate-950 dark:text-indigo-200">
-          {block.latex || block.text}
-        </pre>
+        <MathFormula
+          latex={block.latex || block.text || ''}
+          displayMode={true}
+          className="mt-2.5"
+        />
         {Object.keys(block.variables).length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-400">
             {Object.entries(block.variables).map(([sym, desc]) => (
@@ -172,8 +552,8 @@ function ContentBlockView({
         </div>
         <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-sm text-slate-700 dark:text-slate-200">
           {block.steps.map((step, i) => (
-            <li key={i} className="font-mono text-xs sm:text-sm">
-              {step}
+            <li key={i} className="text-xs sm:text-sm">
+              <RichMathText text={step} />
             </li>
           ))}
         </ol>
@@ -199,18 +579,20 @@ function ContentBlockView({
           {refChip}
         </div>
         <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
-          {block.solved_problem.problem_statement}
+          <RichMathText text={block.solved_problem.problem_statement} />
         </p>
         {block.solved_problem.steps.length > 0 && (
           <ol className="mt-2.5 list-decimal space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
             {block.solved_problem.steps.map((step, idx) => (
-              <li key={idx}>{step}</li>
+              <li key={idx}>
+                <RichMathText text={step} />
+              </li>
             ))}
           </ol>
         )}
         {block.solved_problem.final_answer && (
           <div className="mt-2.5 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-slate-900 dark:text-emerald-300">
-            Final Answer: {block.solved_problem.final_answer}
+            Final Answer: <RichMathText text={block.solved_problem.final_answer} />
           </div>
         )}
       </div>
@@ -261,27 +643,7 @@ function ContentBlockView({
   }
 
   if (block.block_type === 'diagram_spec' && block.diagram) {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {block.diagram.title}
-            </span>
-            <Badge variant={block.diagram.is_grounded ? 'emerald' : 'amber'}>
-              {block.diagram.is_grounded ? 'Grounded Diagram' : 'Unverified Diagram'}
-            </Badge>
-          </div>
-          {refChip}
-        </div>
-        <pre className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white p-3 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
-          {block.diagram.mermaid_code}
-        </pre>
-        {block.diagram.caption && (
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{block.diagram.caption}</p>
-        )}
-      </div>
-    );
+    return <MermaidDiagramCard diagram={block.diagram} refChip={refChip} />;
   }
 
   if (block.block_type === 'professor_observation' || block.block_type === 'callout') {
@@ -295,12 +657,14 @@ function ContentBlockView({
           {refChip}
         </div>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-          {block.text}
+          <RichMathText text={block.text} />
         </p>
         {block.items.length > 0 && (
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
             {block.items.map((item, idx) => (
-              <li key={idx}>{item}</li>
+              <li key={idx}>
+                <RichMathText text={item} />
+              </li>
             ))}
           </ul>
         )}
@@ -318,12 +682,16 @@ function ContentBlockView({
           {refChip}
         </div>
         {block.text && (
-          <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">{block.text}</p>
+          <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
+            <RichMathText text={block.text} />
+          </p>
         )}
         {block.items.length > 0 && (
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
             {block.items.map((item, idx) => (
-              <li key={idx}>{item}</li>
+              <li key={idx}>
+                <RichMathText text={item} />
+              </li>
             ))}
           </ul>
         )}
@@ -349,7 +717,9 @@ function ContentBlockView({
           }`}
         >
           {block.items.map((item, idx) => (
-            <li key={idx}>{item}</li>
+            <li key={idx}>
+              <RichMathText text={item} />
+            </li>
           ))}
         </ListTag>
       </div>
@@ -377,17 +747,21 @@ function ContentBlockView({
         )}
         {refChip}
       </div>
-      <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">{block.text}</p>
+      <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+        <RichMathText text={block.text} />
+      </p>
       {block.steps.length > 0 && (
         <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
           {block.steps.map((step, i) => (
-            <li key={i}>{step}</li>
+            <li key={i}>
+              <RichMathText text={step} />
+            </li>
           ))}
         </ol>
       )}
       {block.answer && (
         <p className="mt-1 text-sm font-medium text-emerald-700 dark:text-emerald-300">
-          Answer: {block.answer}
+          Answer: <RichMathText text={block.answer} />
         </p>
       )}
     </div>
@@ -415,7 +789,7 @@ export function NotesViewer({
         )}
         {doc.overview && (
           <p className="mt-4 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-            {doc.overview}
+            <RichMathText text={doc.overview} />
           </p>
         )}
         {doc.learning_objectives.length > 0 && (
@@ -481,7 +855,7 @@ export function NotesViewer({
 
             {section.summary && (
               <p className="mt-4 text-sm italic text-slate-600 dark:text-slate-300">
-                {section.summary}
+                <RichMathText text={section.summary} />
               </p>
             )}
 
@@ -545,9 +919,7 @@ export function NotesViewer({
                       </span>
                       <VerificationBadge status={f.verification_status} />
                     </div>
-                    <code className="mt-1 block font-mono text-sm text-indigo-900 dark:text-indigo-200">
-                      {f.latex}
-                    </code>
+                    <MathFormula latex={f.latex} displayMode={false} className="mt-1.5 text-sm" />
                   </div>
                 ))}
               </div>

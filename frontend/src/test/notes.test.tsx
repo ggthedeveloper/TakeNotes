@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/App';
+import { NotesViewer } from '@/features/notes/NotesViewer';
 import { createQueryClient } from '@/services/queryClient';
 import { useAuthStore } from '@/stores/authStore';
 
@@ -440,5 +441,186 @@ describe('TakeNotes Phase 4 Notes Generation & Studio UI', () => {
       expect(screen.getByText('Version Conflict (409)')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Reload Latest Version/i })).toBeInTheDocument();
     });
+  });
+
+  it('renders KaTeX math and safe SVG Mermaid diagrams with clean fallback for invalid or unsafe input', async () => {
+    const user = userEvent.setup();
+    render(
+      <NotesViewer
+        doc={{
+          title: 'Math and Diagram Render Audit',
+          subtitle: '',
+          generation_mode: 'detailed',
+          scope: 'lecture',
+          language: 'en',
+          overview:
+            'Checks KaTeX inline $A\\mathbf{v} = \\lambda\\mathbf{v}$ and currency $10 and $20 safely.',
+          learning_objectives: [],
+          table_of_contents: [],
+          sections: [
+            {
+              section_id: 'sec-math',
+              sequence_number: 1,
+              title: 'Equations & Flow',
+              summary: '',
+              lecture_id: 'lec-1',
+              lecture_title: 'Lecture 1',
+              topic_id: null,
+              start_time: 0,
+              end_time: 10,
+              covered_concept_ids: [],
+              covered_definition_ids: [],
+              covered_example_ids: [],
+              covered_equation_ids: [],
+              source_references: [],
+              blocks: [
+                {
+                  block_id: 'eq-valid',
+                  block_type: 'equation',
+                  title: 'Eigenvalue Equation',
+                  text: '',
+                  latex: 'A\\mathbf{v} = \\lambda \\mathbf{v}',
+                  steps: [],
+                  items: [],
+                  variables: {},
+                  table_headers: [],
+                  table_rows: [],
+                  callout_kind: null,
+                  answer: null,
+                  diagram: null,
+                  solved_problem: null,
+                  verification_status: 'verified',
+                  verification_note: null,
+                  evidence_origin: 'transcript_supported',
+                  source_references: [],
+                },
+                {
+                  block_id: 'eq-unsafe',
+                  block_type: 'equation',
+                  title: 'Invalid or Unsafe Latex',
+                  text: '',
+                  latex: '\\href{javascript:alert(1)}{evil} + \\unknownmacro{x}',
+                  steps: [],
+                  items: [],
+                  variables: {},
+                  table_headers: [],
+                  table_rows: [],
+                  callout_kind: null,
+                  answer: null,
+                  diagram: null,
+                  solved_problem: null,
+                  verification_status: null,
+                  verification_note: null,
+                  evidence_origin: 'transcript_supported',
+                  source_references: [],
+                },
+                {
+                  block_id: 'diag-valid',
+                  block_type: 'diagram_spec',
+                  title: 'Valid Flow',
+                  text: '',
+                  latex: null,
+                  steps: [],
+                  items: [],
+                  variables: {},
+                  table_headers: [],
+                  table_rows: [],
+                  callout_kind: null,
+                  answer: null,
+                  diagram: {
+                    diagram_id: 'd-1',
+                    diagram_type: 'flowchart',
+                    title: 'Vector Space Flow',
+                    mermaid_code:
+                      'flowchart TD\nA[Vector Space V] --> B[Subspace Test]\nB --> C[Basis]',
+                    concept_labels: [],
+                    caption: 'Grounded concept flow.',
+                    is_grounded: true,
+                    source_references: [],
+                  },
+                  solved_problem: null,
+                  verification_status: null,
+                  verification_note: null,
+                  evidence_origin: 'transcript_supported',
+                  source_references: [],
+                },
+                {
+                  block_id: 'diag-invalid',
+                  block_type: 'diagram_spec',
+                  title: 'Unsupported Syntax Fallback',
+                  text: '',
+                  latex: null,
+                  steps: [],
+                  items: [],
+                  variables: {},
+                  table_headers: [],
+                  table_rows: [],
+                  callout_kind: null,
+                  answer: null,
+                  diagram: {
+                    diagram_id: 'd-2',
+                    diagram_type: 'flowchart',
+                    title: 'Raw Mermaid Fallback',
+                    mermaid_code: 'pie title UnparsedSyntax\n"Alpha" : 50',
+                    concept_labels: [],
+                    caption: '',
+                    is_grounded: false,
+                    source_references: [],
+                  },
+                  solved_problem: null,
+                  verification_status: null,
+                  verification_note: null,
+                  evidence_origin: 'transcript_supported',
+                  source_references: [],
+                },
+              ],
+              subsections: [],
+            },
+          ],
+          formula_sheet: [],
+          glossary: [],
+          exam_checklist: [],
+          quick_revision_summary: [],
+          provider: 'mock',
+          model: 'mock-lecture-v1',
+          coverage_report: {
+            total_concepts: 0,
+            covered_concepts: 0,
+            total_definitions: 0,
+            covered_definitions: 0,
+            total_examples: 0,
+            covered_examples: 0,
+            total_equations: 1,
+            covered_equations: 1,
+            coverage_score: 1,
+            missing_concept_titles: [],
+            missing_definition_terms: [],
+            missing_example_titles: [],
+            missing_equation_descriptions: [],
+            invalid_reference_count: 0,
+            duplicate_block_count: 0,
+            unverified_math_count: 0,
+            warnings: [],
+          },
+        }}
+      />,
+    );
+
+    // Valid LaTeX (equation block + inline prose math) renders KaTeX markup while currency stays plain text
+    expect(document.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/and currency \$10 and \$20 safely\./)).toBeInTheDocument();
+    // Unsafe \href / unsupported macro falls back safely with zero links or scripts
+    expect(document.querySelector('a[href*="javascript"]')).toBeNull();
+    expect(screen.getByText(/\\unknownmacro\{x\}/)).toBeInTheDocument();
+
+    // Valid Mermaid renders an accessible <svg role="img"> with node labels & source toggle
+    const svg = screen.getByRole('img', { name: 'Vector Space Flow' });
+    expect(svg.tagName.toLowerCase()).toBe('svg');
+    expect(screen.getByText('Subspace Test')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /View Source/i }));
+    expect(screen.getByText(/flowchart TD/)).toBeInTheDocument();
+
+    // Unsupported Mermaid syntax falls back cleanly to preformatted text
+    expect(screen.getByText(/pie title UnparsedSyntax/)).toBeInTheDocument();
   });
 });
