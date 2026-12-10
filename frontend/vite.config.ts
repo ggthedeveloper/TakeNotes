@@ -19,5 +19,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: true,
+    fileParallelism: false,
+    maxWorkers: 1,
   },
 });
