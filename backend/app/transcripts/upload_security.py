@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from app.core.exceptions import BadRequestError
 from app.transcripts.contracts import TranscriptSegmentContract
-from app.transcripts.subtitle_parser import parse_srt, parse_vtt
+from app.transcripts.subtitle_parser import parse_plain_text_transcript, parse_srt, parse_vtt
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _EXECUTABLE_PREFIXES = (b"MZ", b"\x7fELF", b"#!", b"%PDF-", b"PK\x03\x04")
@@ -108,6 +108,44 @@ def validate_and_decode_subtitle(
     # Default content check for SRT
     segments = parse_srt(text)
     return "subtitle_upload_srt", segments, text
+
+
+def validate_and_decode_manual_transcript(
+    raw_bytes: bytes,
+    *,
+    filename: str | None,
+    max_bytes: int,
+    format_hint: str = "auto",
+) -> tuple[str, list[TranscriptSegmentContract], str]:
+    """Validate and parse manual SRT, WebVTT, or plain-text transcripts safely."""
+    if not raw_bytes:
+        raise BadRequestError("Transcript content cannot be empty.")
+    if len(raw_bytes) > max_bytes:
+        raise BadRequestError(
+            f"Transcript exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB."
+        )
+    if b"\x00" in raw_bytes or any(raw_bytes.startswith(sig) for sig in _EXECUTABLE_PREFIXES):
+        raise BadRequestError("Transcript input appears to be binary or executable.")
+
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise BadRequestError("Transcript content must be valid UTF-8 text.") from exc
+
+    stripped = text.lstrip()
+    ext = Path(sanitize_filename(filename)).suffix.lower() if filename else ""
+    hint = (format_hint or "auto").strip().lower()
+
+    if hint == "vtt" or (hint == "auto" and (stripped.startswith("WEBVTT") or ext == ".vtt")):
+        segments = parse_vtt(text)
+        return "manual_transcript_vtt", segments, text
+
+    if hint == "srt" or (hint == "auto" and (ext == ".srt" or "-->" in text)):
+        segments = parse_srt(text)
+        return "manual_transcript_srt", segments, text
+
+    segments = parse_plain_text_transcript(text)
+    return "manual_transcript_text", segments, text
 
 
 def validate_and_store_audio(

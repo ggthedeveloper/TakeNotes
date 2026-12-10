@@ -144,6 +144,46 @@ def parse_vtt(content: str) -> list[TranscriptSegmentContract]:
     return segments
 
 
+def parse_plain_text_transcript(content: str) -> list[TranscriptSegmentContract]:
+    """Segment plain-text lecture transcripts cleanly into ordered timed cues."""
+    normalized = content.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not normalized:
+        raise BadRequestError("Manual transcript text cannot be empty.")
+
+    raw_chunks: list[str] = []
+    for raw_line in normalized.split("\n"):
+        cleaned = re.sub(r"\s+", " ", raw_line).strip()
+        if not cleaned:
+            continue
+        words = cleaned.split(" ")
+        if len(words) <= 45:
+            raw_chunks.append(cleaned)
+        else:
+            for idx in range(0, len(words), 40):
+                raw_chunks.append(" ".join(words[idx : idx + 40]))
+
+    if not raw_chunks:
+        raise BadRequestError("Manual transcript text contains no usable content.")
+
+    segments: list[TranscriptSegmentContract] = []
+    cursor = 0.0
+    for seq, text in enumerate(raw_chunks, start=1):
+        word_count = max(1, len(text.split()))
+        duration = max(5.0, round(word_count / 2.5, 2))
+        start_time = round(cursor, 3)
+        end_time = round(cursor + duration, 3)
+        segments.append(
+            TranscriptSegmentContract(
+                sequence_number=seq,
+                start_time=start_time,
+                end_time=end_time,
+                text=text,
+            )
+        )
+        cursor = end_time
+    return segments
+
+
 def _fmt_ts(seconds: float, *, sep: str) -> str:
     total_ms = max(0, round(seconds * 1000))
     ms = total_ms % 1000

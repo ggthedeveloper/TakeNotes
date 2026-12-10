@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ingestionService } from '@/services/ingestionService';
-import type { SourceCreatePayload } from '@/types/api';
+import type {
+  ManualSourceCreatePayload,
+  ManualSourceUploadPayload,
+  SourceCreatePayload,
+} from '@/types/api';
 
 const ACTIVE_STATUSES = new Set([
   'pending',
@@ -72,6 +76,30 @@ export function useCreateSourceMutation() {
     mutationFn: (payload: SourceCreatePayload) => ingestionService.createSource(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ingestionKeys.sources });
+    },
+  });
+}
+
+export function useCreateManualSourceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ManualSourceCreatePayload) =>
+      ingestionService.createManualSource(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ingestionKeys.sources });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+}
+
+export function useCreateManualSourceUploadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ManualSourceUploadPayload) =>
+      ingestionService.createManualSourceUpload(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ingestionKeys.sources });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
   });
 }

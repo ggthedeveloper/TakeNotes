@@ -1,7 +1,7 @@
 """Business orchestration for YouTube ingestion, transcripts, uploads, and jobs."""
 
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,6 +17,7 @@ from app.db.models.lecture import Lecture
 from app.db.models.processing_job import ProcessingJob
 from app.db.models.source import Source
 from app.db.models.transcript import Transcript
+from app.ingestion.contracts import YouTubeVideoMetadata
 from app.ingestion.youtube_client import YouTubeClient
 from app.ingestion.youtube_url import parse_youtube_url
 from app.jobs.runner import JobRunner
@@ -30,10 +31,12 @@ from app.schemas.ingestion import (
     LecturePreviewItem,
     LectureResponse,
     LectureSelectionUpdateRequest,
+    ManualSourceCreateRequest,
     SourceCreateRequest,
     SourceDetailResponse,
     SourcePreviewResponse,
 )
+from app.schemas.project import ProjectCreateRequest
 from app.services.project_service import ProjectService
 from app.transcripts.contracts import TranscriptSegmentContract
 from app.transcripts.interfaces import BaseTranscriptSource
@@ -44,6 +47,7 @@ from app.transcripts.subtitle_parser import (
 )
 from app.transcripts.upload_security import (
     safe_delete_stored_file,
+    validate_and_decode_manual_transcript,
     validate_and_decode_subtitle,
     validate_and_store_audio,
 )
@@ -246,6 +250,154 @@ class IngestionService:
             total_videos=1,
             videos=[video],
             selected_video_ids=selected_set,
+        )
+
+    def _persist_manual_source_and_transcript(
+        self,
+        *,
+        user_id: UUID,
+        title: str,
+        description: str | None,
+        project_id: UUID | None,
+        new_project_title: str | None,
+        language: str,
+        raw_bytes: bytes,
+        filename: str | None,
+        format_hint: str,
+    ) -> Source:
+        resolved_project_id = project_id
+        if resolved_project_id is not None:
+            self.projects.get_owned_project(project_id=resolved_project_id, user_id=user_id)
+        elif new_project_title and new_project_title.strip():
+            created_project = self.projects.create_project(
+                user_id=user_id,
+                payload=ProjectCreateRequest(
+                    title=new_project_title.strip()[:200],
+                    description="Course workspace created via manual transcript ingestion.",
+                    source_type="manual_transcript",
+                ),
+            )
+            resolved_project_id = created_project.id
+
+        source_method, segments, _ = validate_and_decode_manual_transcript(
+            raw_bytes,
+            filename=filename,
+            max_bytes=self.settings.MAX_SUBTITLE_UPLOAD_BYTES,
+            format_hint=format_hint,
+        )
+
+        cleaned_title = title.strip()[:300]
+        if not cleaned_title:
+            raise BadRequestError("Lecture title cannot be empty.")
+
+        manual_key = f"manual_{uuid4().hex[:12]}"
+        manual_url = f"manual://transcript/{manual_key}"
+        duration_seconds = int(round(segments[-1].end_time)) if segments else None
+
+        source = self.repo.create_source_with_lectures(
+            user_id=user_id,
+            project_id=resolved_project_id,
+            source_type="manual_transcript",
+            source_url=manual_url,
+            original_url=manual_url,
+            youtube_video_id=None,
+            youtube_playlist_id=None,
+            title=cleaned_title,
+            description=description.strip() if description and description.strip() else None,
+            channel_name="Manual Transcript",
+            channel_id=None,
+            thumbnail_url=None,
+            total_videos=1,
+            videos=[
+                YouTubeVideoMetadata(
+                    youtube_video_id=manual_key,
+                    title=cleaned_title,
+                    description=(
+                        description.strip() if description and description.strip() else None
+                    ),
+                    channel_name="Manual Transcript",
+                    duration_seconds=duration_seconds,
+                    original_url=manual_url,
+                    playlist_position=0,
+                    availability_status="available",
+                )
+            ],
+            selected_video_ids={manual_key},
+        )
+
+        lecture = source.lectures[0]
+        cleaned_lang = language.strip() or "en"
+        full_text = "\n".join(seg.text for seg in segments)
+        self.repo.upsert_transcript(
+            lecture,
+            language=cleaned_lang,
+            original_language=cleaned_lang,
+            source_method=source_method,
+            full_text=full_text,
+            status="completed",
+            failure_reason=None,
+            segments=segments,
+        )
+
+        self.db.add(
+            ProcessingJob(
+                user_id=user_id,
+                source_id=source.id,
+                lecture_id=lecture.id,
+                job_type="manual_transcript_import",
+                status="completed",
+                progress=100,
+                attempts=1,
+                max_attempts=1,
+                execution_mode="synchronous",
+                completed_at=datetime.now(UTC),
+            )
+        )
+        self.db.commit()
+        self.db.refresh(source)
+        return source
+
+    def create_manual_source(
+        self,
+        *,
+        user_id: UUID,
+        payload: ManualSourceCreateRequest,
+    ) -> Source:
+        return self._persist_manual_source_and_transcript(
+            user_id=user_id,
+            title=payload.title,
+            description=payload.description,
+            project_id=payload.project_id,
+            new_project_title=payload.new_project_title,
+            language=payload.language,
+            raw_bytes=payload.transcript_text.encode("utf-8"),
+            filename=None,
+            format_hint=payload.transcript_format,
+        )
+
+    def create_manual_source_from_upload(
+        self,
+        *,
+        user_id: UUID,
+        title: str,
+        description: str | None,
+        project_id: UUID | None,
+        new_project_title: str | None,
+        language: str,
+        transcript_format: str,
+        raw_bytes: bytes,
+        filename: str | None,
+    ) -> Source:
+        return self._persist_manual_source_and_transcript(
+            user_id=user_id,
+            title=title,
+            description=description,
+            project_id=project_id,
+            new_project_title=new_project_title,
+            language=language,
+            raw_bytes=raw_bytes,
+            filename=filename,
+            format_hint=transcript_format,
         )
 
     def get_owned_source(self, *, source_id: UUID, user_id: UUID) -> Source:

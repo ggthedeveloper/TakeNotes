@@ -412,3 +412,156 @@ def test_failed_job_retry_and_ingestion_rate_limit(
             json={"url": "https://www.youtube.com/watch?v=vidDDDDDDDD"},
         )
         assert throttled.status_code == 429
+
+
+def test_manual_transcript_source_creation_upload_analysis_and_security(
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    from app.api.dependencies import get_analysis_service, get_notes_service
+    from app.services.analysis_service import AnalysisService
+    from app.services.notes_service import NotesService
+
+    auth_rate_limiter.reset()
+    no_yt_settings = Settings(
+        APP_ENV="test",
+        DATABASE_URL="sqlite:///:memory:",
+        REDIS_ENABLED=False,
+        JWT_SECRET_KEY="test-jwt-secret-key-at-least-32-characters-long",
+        YOUTUBE_API_KEY=None,
+        UPLOAD_STORAGE_DIR=str(tmp_path / "uploads"),
+        AI_DEFAULT_PROVIDER="mock",
+        TRANSCRIPTION_PROVIDER="mock",
+    )
+    session_factory = sessionmaker(
+        bind=db_session.get_bind(),
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+    )
+    app = create_app(settings=no_yt_settings)
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_ingestion_service] = lambda: IngestionService(
+        db_session, session_factory=session_factory, settings=no_yt_settings
+    )
+    app.dependency_overrides[get_analysis_service] = lambda: AnalysisService(
+        db_session, session_factory=session_factory, settings=no_yt_settings
+    )
+    app.dependency_overrides[get_notes_service] = lambda: NotesService(
+        db_session, session_factory=session_factory, settings=no_yt_settings
+    )
+    client = TestClient(app)
+
+    with client:
+        alice = register_and_login(client, name="Alice Manual", email="alice.manual@example.com")
+        bob = register_and_login(client, name="Bob Manual", email="bob.manual@example.com")
+        headers_a = {"Authorization": f"Bearer {alice['access_token']}"}
+        headers_b = {"Authorization": f"Bearer {bob['access_token']}"}
+
+        # Confirm YouTube preview returns 503 when YOUTUBE_API_KEY is absent
+        yt_preview = client.post(
+            "/api/v1/sources/preview",
+            headers=headers_a,
+            json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+        )
+        assert yt_preview.status_code == 503
+
+        # 1. Create project inline + manual Hindi/Hinglish plain-text lecture without YouTube key
+        plain_text = (
+            "Welcome to Lecture 1 on Vector Spaces and Eigenvalues.\n"
+            "रैखिक बीजगणित में अभिलक्षणिक समीकरण det(A - lambda I) = 0 होता है।\n"
+            "Hinglish check: Eigenvector sirf lambda se scale hota hai."
+        )
+        resp_manual = client.post(
+            "/api/v1/sources/manual",
+            headers=headers_a,
+            json={
+                "title": "Linear Algebra Manual Lecture",
+                "new_project_title": "Offline Course Workspace",
+                "language": "hinglish",
+                "transcript_text": plain_text,
+                "transcript_format": "text",
+            },
+        )
+        assert resp_manual.status_code == 201
+        manual_src = resp_manual.json()
+        assert manual_src["source_type"] == "manual_transcript"
+        assert manual_src["project_id"] is not None
+        assert len(manual_src["lectures"]) == 1
+        lec_id = manual_src["lectures"][0]["id"]
+        assert manual_src["lectures"][0]["has_transcript"] is True
+
+        tr_resp = client.get(f"/api/v1/lectures/{lec_id}/transcript", headers=headers_a)
+        assert tr_resp.status_code == 200
+        assert tr_resp.json()["source_method"] == "manual_transcript_text"
+        assert len(tr_resp.json()["segments"]) == 3
+
+        # 2. Verify downstream AI Mock analysis & notes generation work on manual lecture
+        ana_resp = client.post(
+            f"/api/v1/lectures/{lec_id}/analyze",
+            headers=headers_a,
+            json={"language": "hinglish", "depth": "standard"},
+        )
+        assert ana_resp.status_code == 202
+        notes_resp = client.post(
+            f"/api/v1/lectures/{lec_id}/notes",
+            headers=headers_a,
+            json={"generation_mode": "detailed", "language": "hinglish"},
+        )
+        assert notes_resp.status_code == 202
+        listed_notes = client.get("/api/v1/notes", headers=headers_a)
+        assert listed_notes.status_code == 200
+        assert listed_notes.json()["total"] == 1
+
+        # 3. Upload SRT & VTT manual sources directly via /sources/manual/upload
+        srt_bytes = b"1\n00:00:00,000 --> 00:00:06,000\nFirst manual SRT line.\n"
+        up_srt = client.post(
+            "/api/v1/sources/manual/upload",
+            headers=headers_a,
+            files={"file": ("notes.srt", srt_bytes, "application/x-subrip")},
+            data={
+                "title": "Uploaded SRT Lecture",
+                "project_id": manual_src["project_id"],
+                "language": "en",
+                "transcript_format": "auto",
+            },
+        )
+        assert up_srt.status_code == 201
+        srt_lec = up_srt.json()["lectures"][0]["id"]
+        assert (
+            client.get(f"/api/v1/lectures/{srt_lec}/transcript", headers=headers_a).json()[
+                "source_method"
+            ]
+            == "manual_transcript_srt"
+        )
+
+        vtt_bytes = b"WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nManual VTT cue.\n"
+        up_vtt = client.post(
+            "/api/v1/sources/manual/upload",
+            headers=headers_a,
+            files={"file": ("notes.vtt", vtt_bytes, "text/vtt")},
+            data={"title": "Uploaded VTT Lecture", "language": "en", "transcript_format": "vtt"},
+        )
+        assert up_vtt.status_code == 201
+
+        # 4. Security: reject binary executable & reject Bob writing into Alice's project
+        bad_bin = client.post(
+            "/api/v1/sources/manual/upload",
+            headers=headers_a,
+            files={"file": ("evil.txt", b"MZ\x90\x00binary", "text/plain")},
+            data={"title": "Bad Binary", "language": "en", "transcript_format": "auto"},
+        )
+        assert bad_bin.status_code == 400
+
+        cross_proj = client.post(
+            "/api/v1/sources/manual",
+            headers=headers_b,
+            json={
+                "title": "Intrusion",
+                "project_id": manual_src["project_id"],
+                "language": "en",
+                "transcript_text": "Attempt",
+                "transcript_format": "text",
+            },
+        )
+        assert cross_proj.status_code == 403

@@ -184,7 +184,11 @@ export function SourceWorkspacePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle className="text-xl">{source.title}</CardTitle>
                   <Badge variant="indigo">
-                    {source.source_type === 'youtube_playlist' ? 'Playlist' : 'Single Video'}
+                    {source.source_type === 'youtube_playlist'
+                      ? 'Playlist'
+                      : source.source_type === 'manual_transcript'
+                        ? 'Manual Transcript'
+                        : 'Single Video'}
                   </Badge>
                 </div>
                 <CardDescription className="mt-1">
@@ -193,24 +197,26 @@ export function SourceWorkspacePage() {
                   {formatDate(source.created_at)}
                 </CardDescription>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  aria-label="Preferred transcript language"
-                  placeholder="Lang (en)"
-                  className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-                <Button
-                  size="sm"
-                  leftIcon={<Sparkles className="h-3.5 w-3.5" />}
-                  isLoading={requestTranscript.isPending}
-                  onClick={handleProcessSelected}
-                >
-                  Acquire Selected Transcripts
-                </Button>
-              </div>
+              {source.source_type !== 'manual_transcript' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    aria-label="Preferred transcript language"
+                    placeholder="Lang (en)"
+                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <Button
+                    size="sm"
+                    leftIcon={<Sparkles className="h-3.5 w-3.5" />}
+                    isLoading={requestTranscript.isPending}
+                    onClick={handleProcessSelected}
+                  >
+                    Acquire Selected Transcripts
+                  </Button>
+                </div>
+              )}
             </div>
           </CardHeader>
 
@@ -288,7 +294,7 @@ export function SourceWorkspacePage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {isAvailable && (
+                      {isAvailable && source.source_type !== 'manual_transcript' && (
                         <Button
                           size="sm"
                           variant="secondary"

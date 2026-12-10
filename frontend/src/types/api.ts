@@ -220,6 +220,26 @@ export interface SourceCreatePayload {
   selected_video_ids?: string[];
 }
 
+export interface ManualSourceCreatePayload {
+  title: string;
+  description?: string;
+  project_id?: string;
+  new_project_title?: string;
+  language: string;
+  transcript_text: string;
+  transcript_format: 'auto' | 'srt' | 'vtt' | 'text';
+}
+
+export interface ManualSourceUploadPayload {
+  title: string;
+  description?: string;
+  project_id?: string;
+  new_project_title?: string;
+  language: string;
+  transcript_format: 'auto' | 'srt' | 'vtt' | 'text';
+  file: File;
+}
+
 export interface Lecture {
   id: string;
   source_id: string;

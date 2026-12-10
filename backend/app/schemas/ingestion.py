@@ -47,6 +47,16 @@ class SourceCreateRequest(BaseModel):
     selected_video_ids: list[str] | None = None
 
 
+class ManualSourceCreateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=2000)
+    project_id: UUID | None = None
+    new_project_title: str | None = Field(default=None, min_length=1, max_length=200)
+    language: str = Field(default="en", min_length=2, max_length=32)
+    transcript_text: str = Field(..., min_length=1)
+    transcript_format: Literal["auto", "srt", "vtt", "text"] = "auto"
+
+
 class LectureSelectionUpdateRequest(BaseModel):
     selected_video_ids: list[str] | None = None
     select_all: bool | None = None

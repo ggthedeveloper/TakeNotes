@@ -1,6 +1,8 @@
 import { API_BASE_URL, ApiClientError, apiRequest } from '@/services/apiClient';
 import { useAuthStore } from '@/stores/authStore';
 import type {
+  ManualSourceCreatePayload,
+  ManualSourceUploadPayload,
   PaginatedResponse,
   ProcessingJob,
   SourceCreatePayload,
@@ -22,6 +24,28 @@ export const ingestionService = {
     return apiRequest<SourceDetail>('/sources', {
       method: 'POST',
       body: payload,
+    });
+  },
+
+  createManualSource(payload: ManualSourceCreatePayload): Promise<SourceDetail> {
+    return apiRequest<SourceDetail>('/sources/manual', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  createManualSourceUpload(payload: ManualSourceUploadPayload): Promise<SourceDetail> {
+    const formData = new FormData();
+    formData.append('title', payload.title);
+    formData.append('language', payload.language);
+    formData.append('transcript_format', payload.transcript_format);
+    if (payload.description) formData.append('description', payload.description);
+    if (payload.project_id) formData.append('project_id', payload.project_id);
+    if (payload.new_project_title) formData.append('new_project_title', payload.new_project_title);
+    formData.append('file', payload.file);
+    return apiRequest<SourceDetail>('/sources/manual/upload', {
+      method: 'POST',
+      body: formData,
     });
   },
 

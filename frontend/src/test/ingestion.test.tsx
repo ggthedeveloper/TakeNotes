@@ -393,4 +393,142 @@ describe('TakeNotes Phase 2 Ingestion UI', () => {
     await user.click(screen.getByRole('button', { name: /upload & start transcription/i }));
     await waitFor(() => expect(audioUploaded).toBe(true));
   });
+
+  it('creates an offline manual transcript lecture and opens source workspace', async () => {
+    const user = userEvent.setup();
+    let capturedBody: Record<string, string> | undefined;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/projects')) {
+        return new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/sources?limit=20&offset=0')) {
+        return new Response(JSON.stringify({ items: [], total: 0, limit: 20, offset: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/sources/manual') && init?.method === 'POST') {
+        capturedBody = JSON.parse(String(init.body || '{}')) as Record<string, string>;
+        return new Response(
+          JSON.stringify({
+            id: 'src-manual',
+            project_id: 'proj-new',
+            user_id: 'u1',
+            source_type: 'manual_transcript',
+            source_url: 'manual://transcript/manual_abc',
+            original_url: 'manual://transcript/manual_abc',
+            youtube_video_id: null,
+            youtube_playlist_id: null,
+            title: 'Eigenvalues Manual Lecture',
+            description: null,
+            channel_name: 'Manual Transcript',
+            channel_id: null,
+            thumbnail_url: null,
+            total_videos: 1,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            lectures: [
+              {
+                id: 'lec-manual',
+                source_id: 'src-manual',
+                youtube_video_id: 'manual_abc',
+                title: 'Eigenvalues Manual Lecture',
+                description: null,
+                channel_name: 'Manual Transcript',
+                channel_id: null,
+                duration_seconds: 15,
+                published_at: null,
+                original_url: 'manual://transcript/manual_abc',
+                playlist_position: 0,
+                thumbnail_url: null,
+                availability_status: 'available',
+                processing_status: 'completed',
+                is_selected: true,
+                has_transcript: true,
+                has_uploaded_audio: false,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/sources/src-manual')) {
+        return new Response(
+          JSON.stringify({
+            id: 'src-manual',
+            project_id: 'proj-new',
+            user_id: 'u1',
+            source_type: 'manual_transcript',
+            source_url: 'manual://transcript/manual_abc',
+            original_url: 'manual://transcript/manual_abc',
+            youtube_video_id: null,
+            youtube_playlist_id: null,
+            title: 'Eigenvalues Manual Lecture',
+            description: null,
+            channel_name: 'Manual Transcript',
+            channel_id: null,
+            thumbnail_url: null,
+            total_videos: 1,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            lectures: [
+              {
+                id: 'lec-manual',
+                source_id: 'src-manual',
+                youtube_video_id: 'manual_abc',
+                title: 'Eigenvalues Manual Lecture',
+                description: null,
+                channel_name: 'Manual Transcript',
+                channel_id: null,
+                duration_seconds: 15,
+                published_at: null,
+                original_url: 'manual://transcript/manual_abc',
+                playlist_position: 0,
+                thumbnail_url: null,
+                availability_status: 'available',
+                processing_status: 'completed',
+                is_selected: true,
+                has_transcript: true,
+                has_uploaded_audio: false,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/jobs')) {
+        return new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    renderRoute('/create');
+    await user.click(screen.getByRole('tab', { name: /manual transcript/i }));
+    await user.type(screen.getByLabelText(/lecture title/i), 'Eigenvalues Manual Lecture');
+    await user.type(screen.getByLabelText(/or new course \/ project name/i), 'Offline Course');
+    await user.selectOptions(screen.getByLabelText(/lecture language/i), 'hinglish');
+    await user.type(
+      screen.getByLabelText(/paste transcript content/i),
+      'Av = lambda v explained in Hinglish.',
+    );
+    await user.click(screen.getByRole('button', { name: /create lecture & open workspace/i }));
+
+    await waitFor(() => expect(capturedBody).toBeDefined());
+    expect(capturedBody!['title']).toBe('Eigenvalues Manual Lecture');
+    expect(capturedBody!['new_project_title']).toBe('Offline Course');
+    expect(capturedBody!['language']).toBe('hinglish');
+    expect(await screen.findByText('Manual Transcript')).toBeInTheDocument();
+  });
 });

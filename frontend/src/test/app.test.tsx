@@ -232,9 +232,8 @@ describe('TakeNotes Frontend', () => {
     });
 
     renderWithRouter('/create');
-    expect(
-      screen.getByRole('heading', { name: /ingest youtube lecture or playlist/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /add lecture source/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /manual transcript/i })).toBeInTheDocument();
 
     const themeButtons = screen.getAllByRole('button', { name: /switch to dark theme/i });
     await user.click(themeButtons[0]);
