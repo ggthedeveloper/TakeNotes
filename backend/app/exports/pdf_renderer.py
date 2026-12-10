@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -661,7 +662,14 @@ def render_professional_pdf(
                 story.append(PageBreak())
             story.append(_p(sec.lecture_title, subtitle_style))
             last_lecture = sec.lecture_title
-        hdr = f"{sec.sequence_number}. {sec.title}" if config.section_numbering else sec.title
+        if config.section_numbering:
+            hdr = (
+                sec.title
+                if re.match(r"^\s*\d+(?:[.)]|(?:\.\d+)+[.)]?)\s+", sec.title)
+                else f"{sec.sequence_number}. {sec.title}"
+            )
+        else:
+            hdr = sec.title
         story.append(_p(hdr, h1_style))
         if sec.summary:
             story.append(_p(sec.summary, muted_style))

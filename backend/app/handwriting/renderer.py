@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 import random
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -22,11 +23,21 @@ from app.handwriting.math_renderer import render_math_expression_rgba
 from app.handwriting.registry import (
     FONTS_DIR,
     get_devanagari_fallback_font_path,
-    get_math_fallback_font_path,
     get_ready_made_font,
     inspect_font_capabilities,
+    segment_font_script_runs,
+    shape_harfbuzz_run,
 )
 from app.notes.schemas import ContentBlock, LectureNotesDocument
+
+_NUMBERED_HEADING_RE = re.compile(r"^\s*\d+(?:[.)]|(?:\.\d+)+[.)]?)\s+")
+
+
+def _format_section_heading(sequence_number: int, title: str) -> str:
+    cleaned = title.strip()
+    if _NUMBERED_HEADING_RE.match(cleaned):
+        return cleaned
+    return f"{sequence_number}. {cleaned}"
 
 PageStyle = Literal["ruled", "plain", "grid", "dotted", "custom"]
 PageSize = Literal["A4", "A5", "Letter", "Legal", "custom"]
@@ -457,7 +468,7 @@ class HandwrittenDocumentRenderer:
             if max_pages and len(pages) >= max_pages:
                 break
             _ensure_space(line_h * 3.0)
-            sec_title = f"{section.sequence_number}. {section.title}"
+            sec_title = _format_section_heading(section.sequence_number, section.title)
             if section.lecture_title:
                 sec_title = f"[{section.lecture_title}] {sec_title}"
             _write_wrapped_paragraph(
@@ -619,18 +630,25 @@ class HandwrittenDocumentRenderer:
         def _measure(segment: str) -> float:
             total = 0.0
             for token in segment.split(" "):
-                has_deva = any(
-                    (0x0900 <= ord(c) <= 0x097F) or (0xA8E0 <= ord(c) <= 0xA8FF) for c in token
-                )
-                use_deva = has_deva and not primary_deva
-                buf = hb.Buffer()
-                buf.add_str(token)
-                buf.guess_segment_properties()
-                hb.shape(deva_hb if use_deva else hb_font, buf)
-                sc = deva_scale if use_deva else scale
-                total += sum(
-                    p.x_advance * sc + config.letter_spacing for p in buf.glyph_positions
-                )
+                if not token:
+                    continue
+                for run_font_path, run_txt, script_tag, _fb in segment_font_script_runs(
+                    text=token, primary_font_path=font_path
+                ):
+                    use_deva = run_font_path == deva_path and not primary_deva
+                    target_hb = deva_hb if use_deva else hb_font
+                    sc = deva_scale if use_deva else scale
+                    if run_font_path not in (font_path, deva_path):
+                        r_blob = hb.Blob.from_file_path(str(run_font_path))
+                        r_face = hb.Face(r_blob)
+                        target_hb = hb.Font(r_face)
+                        sc = float(font_size) / max(1, r_face.upem)
+                    buf = shape_harfbuzz_run(target_hb, run_txt, script_tag)
+                    spacing = config.letter_spacing if script_tag != "Deva" else 0.0
+                    total += sum(
+                        p.x_advance * sc + (spacing if p.x_advance > 0 else 0.0)
+                        for p in buf.glyph_positions
+                    )
             spaces = segment.count(" ")
             space_w = float(font_size) * 0.35 * max(1.0, config.word_spacing)
             return total + spaces * space_w
@@ -665,40 +683,14 @@ class HandwrittenDocumentRenderer:
         allow_variation: bool,
         variant_glyph_map: dict[str, list[str]] | None,
     ) -> float:
-        _, primary_deva, _, primary_cps = inspect_font_capabilities(str(font_path))
-        deva_path = get_devanagari_fallback_font_path()
-        math_path = get_math_fallback_font_path()
-        _, _, _, deva_cps = inspect_font_capabilities(str(deva_path))
-
-        runs: list[tuple[Path, str, bool]] = []
-        for ch in text:
-            cp = ord(ch)
-            is_deva_cp = (0x0900 <= cp <= 0x097F) or (0xA8E0 <= cp <= 0xA8FF)
-            is_fallback = False
-            if is_deva_cp:
-                if primary_deva and cp in primary_cps:
-                    chosen = font_path
-                else:
-                    chosen = deva_path
-                    is_fallback = True
-            elif cp in primary_cps:
-                chosen = font_path
-            elif cp in deva_cps:
-                chosen = deva_path
-                is_fallback = True
-            else:
-                chosen = math_path
-                is_fallback = True
-
-            if is_fallback and ch.strip():
-                report.fallback_glyph_events += 1
-                report.fallback_characters.add(ch)
-                report.fallback_fonts_used.add(chosen.name)
-
-            if runs and runs[-1][0] == chosen:
-                runs[-1] = (chosen, runs[-1][1] + ch, is_fallback)
-            else:
-                runs.append((chosen, ch, is_fallback))
+        runs = segment_font_script_runs(text=text, primary_font_path=font_path)
+        for _fp, chunk, _sc_tag, is_fb in runs:
+            if is_fb:
+                for ch in chunk:
+                    if ch.strip():
+                        report.fallback_glyph_events += 1
+                        report.fallback_characters.add(ch)
+                        report.fallback_fonts_used.add(_fp.name)
 
         pen_x = x
         alpha_mask = np.zeros((canvas.shape[0], canvas.shape[1]), dtype=np.float32)
@@ -711,14 +703,18 @@ class HandwrittenDocumentRenderer:
             else 0.0
         )
 
-        for run_font_path, run_text, is_fallback in runs:
+        # Reuse one band-height buffer instead of allocating full-page bitmaps per glyph
+        band_pad = max(32, font_size * 2)
+        band_top = max(0, int(round(y)) - band_pad)
+        band_bottom = min(canvas.shape[0], int(round(y)) + band_pad)
+        band_h = max(1, band_bottom - band_top)
+        tmp_band = np.zeros((band_h, canvas.shape[1]), dtype=np.uint8)
+
+        for run_font_path, run_text, script_tag, is_fallback in runs:
             blob = hb.Blob.from_file_path(str(run_font_path))
             face = hb.Face(blob)
             hb_font = hb.Font(face)
-            buf = hb.Buffer()
-            buf.add_str(run_text)
-            buf.guess_segment_properties()
-            hb.shape(hb_font, buf)
+            buf = shape_harfbuzz_run(hb_font, run_text, script_tag)
 
             ft = FT2Font(str(run_font_path))
             ft.set_size(font_size, 72)
@@ -734,19 +730,25 @@ class HandwrittenDocumentRenderer:
                         if len(gids) > 1:
                             gid_alts[gids[0]] = gids
 
+            # Lock vertical jitter per HarfBuzz cluster so combining marks stay attached to bases
+            cluster_jitter: dict[int, float] = {}
+
             for info, pos in zip(buf.glyph_infos, buf.glyph_positions, strict=True):
                 gid = info.codepoint
                 if apply_var and gid in gid_alts:
                     gid = rng.choice(gid_alts[gid])
 
+                if info.cluster not in cluster_jitter:
+                    cluster_jitter[info.cluster] = (
+                        rng.uniform(-config.baseline_variation, config.baseline_variation)
+                        if apply_var
+                        else 0.0
+                    )
+                y_jitter = cluster_jitter[info.cluster]
+
                 glyph = ft.load_glyph(gid, flags=LoadFlags.DEFAULT)
-                y_jitter = (
-                    rng.uniform(-config.baseline_variation, config.baseline_variation)
-                    if apply_var
-                    else 0.0
-                )
                 line_slope_y = (pen_x - x) * math.tan(line_angle_rad)
-                draw_x = int(round(pen_x + pos.x_offset * scale + glyph.horiBearingX / 64.0))
+                draw_x = int(round(pen_x + pos.x_offset * scale))
                 draw_y = int(
                     round(
                         y
@@ -757,21 +759,25 @@ class HandwrittenDocumentRenderer:
                     )
                 )
 
-                tmp = np.zeros((canvas.shape[0], canvas.shape[1]), dtype=np.uint8)
-                if 0 <= draw_x < tmp.shape[1] - 2 and 0 <= draw_y < tmp.shape[0] - 2:
-                    ft.draw_glyph_to_bitmap(tmp, draw_x, draw_y, glyph, antialiased=True)
-
-                pressure = (
-                    config.ink_density * rng.uniform(0.90, 1.0)
-                    if apply_var
-                    else config.ink_density
-                )
-                alpha_mask = np.maximum(alpha_mask, (tmp.astype(np.float32) / 255.0) * pressure)
+                local_y = draw_y - band_top
+                if 0 <= draw_x < tmp_band.shape[1] - 2 and 0 <= local_y < tmp_band.shape[0] - 2:
+                    tmp_band.fill(0)
+                    ft.draw_glyph_to_bitmap(tmp_band, draw_x, local_y, glyph, antialiased=True)
+                    pressure = (
+                        config.ink_density * rng.uniform(0.90, 1.0)
+                        if apply_var
+                        else config.ink_density
+                    )
+                    alpha_mask[band_top:band_bottom, :] = np.maximum(
+                        alpha_mask[band_top:band_bottom, :],
+                        (tmp_band.astype(np.float32) / 255.0) * pressure,
+                    )
 
                 adv = pos.x_advance * scale
-                if gid == 1:  # space
+                ch_src = run_text[info.cluster] if info.cluster < len(run_text) else ""
+                if ch_src == " ":
                     adv *= config.word_spacing
-                else:
+                elif pos.x_advance > 0 and script_tag != "Deva":
                     adv += config.letter_spacing
                 pen_x += adv
 

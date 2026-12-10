@@ -169,6 +169,77 @@ def get_ready_made_font(font_id: str) -> ReadyMadeFontInfo | None:
     return None
 
 
+def _is_devanagari_cp(cp: int) -> bool:
+    return (0x0900 <= cp <= 0x097F) or (0xA8E0 <= cp <= 0xA8FF)
+
+
+def segment_font_script_runs(
+    *,
+    text: str,
+    primary_font_path: Path,
+) -> list[tuple[Path, str, str, bool]]:
+    """Split text into uniform (font_path, chunk, script_tag, is_fallback) runs.
+
+    Keeping Devanagari codepoints (including adjacent ZWJ/ZWNJ joiners) isolated in
+    explicit ``Deva`` script runs guarantees HarfBuzz invokes the Indic shaper even when
+    Devanagari words appear after Latin words or ASCII punctuation like ``(``.
+    """
+    _, primary_deva, _, primary_cps = inspect_font_capabilities(str(primary_font_path))
+    deva_path = get_devanagari_fallback_font_path()
+    math_path = get_math_fallback_font_path()
+    _, _, _, deva_cps = inspect_font_capabilities(str(deva_path))
+
+    runs: list[tuple[Path, str, str, bool]] = []
+    for ch in text:
+        cp = ord(ch)
+        is_joiner_in_deva = cp in (0x200C, 0x200D) and bool(runs and runs[-1][2] == "Deva")
+        is_deva = _is_devanagari_cp(cp) or is_joiner_in_deva
+        is_fallback = False
+
+        if is_deva:
+            script_tag = "Deva"
+            if primary_deva and (cp in primary_cps or is_joiner_in_deva):
+                chosen = primary_font_path
+            else:
+                chosen = deva_path
+                is_fallback = True
+        else:
+            script_tag = "auto"
+            if cp in primary_cps:
+                chosen = primary_font_path
+            elif cp in deva_cps:
+                chosen = deva_path
+                is_fallback = True
+            else:
+                chosen = math_path
+                is_fallback = True
+
+        if runs and runs[-1][0] == chosen and runs[-1][2] == script_tag:
+            prev_font, prev_txt, prev_script, prev_fb = runs[-1]
+            runs[-1] = (prev_font, prev_txt + ch, prev_script, prev_fb or is_fallback)
+        else:
+            runs.append((chosen, ch, script_tag, is_fallback))
+    return runs
+
+
+def shape_harfbuzz_run(
+    hb_font: hb.Font,
+    run_text: str,
+    script_tag: str,
+) -> hb.Buffer:
+    """Shape a single font/script run via HarfBuzz with explicit script selection."""
+    buf = hb.Buffer()
+    buf.add_str(run_text)
+    if script_tag == "Deva":
+        buf.direction = "ltr"
+        buf.script = "Deva"
+        buf.language = "hi"
+    else:
+        buf.guess_segment_properties()
+    hb.shape(hb_font, buf)
+    return buf
+
+
 def _shape_and_rasterize_line(
     *,
     text: str,
@@ -180,41 +251,16 @@ def _shape_and_rasterize_line(
     ink_rgb: tuple[int, int, int],
 ) -> float:
     """Shape runs via HarfBuzz with explicit script fallback and draw via FreeType."""
-    _, primary_deva, _, primary_cps = inspect_font_capabilities(str(primary_font_path))
-    deva_path = get_devanagari_fallback_font_path()
-    math_path = get_math_fallback_font_path()
-    _, _, _, deva_cps = inspect_font_capabilities(str(deva_path))
-
-    # Split text into uniform font runs
-    runs: list[tuple[Path, str]] = []
-    for ch in text:
-        cp = ord(ch)
-        is_deva_cp = (0x0900 <= cp <= 0x097F) or (0xA8E0 <= cp <= 0xA8FF)
-        if is_deva_cp:
-            chosen = primary_font_path if (primary_deva and cp in primary_cps) else deva_path
-        elif cp in primary_cps:
-            chosen = primary_font_path
-        elif cp in deva_cps:
-            chosen = deva_path
-        else:
-            chosen = math_path
-
-        if runs and runs[-1][0] == chosen:
-            runs[-1] = (chosen, runs[-1][1] + ch)
-        else:
-            runs.append((chosen, ch))
+    runs = segment_font_script_runs(text=text, primary_font_path=primary_font_path)
 
     pen_x = start_x
     alpha_mask = np.zeros((canvas.shape[0], canvas.shape[1]), dtype=np.uint8)
 
-    for run_font_path, run_text in runs:
+    for run_font_path, run_text, script_tag, _is_fb in runs:
         blob = hb.Blob.from_file_path(str(run_font_path))
         face = hb.Face(blob)
         hb_font = hb.Font(face)
-        buf = hb.Buffer()
-        buf.add_str(run_text)
-        buf.guess_segment_properties()
-        hb.shape(hb_font, buf)
+        buf = shape_harfbuzz_run(hb_font, run_text, script_tag)
 
         ft = FT2Font(str(run_font_path))
         ft.set_size(font_size, 72)

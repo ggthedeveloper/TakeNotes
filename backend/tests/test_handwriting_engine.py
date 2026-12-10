@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+import uharfbuzz as hb
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -23,8 +24,14 @@ from app.handwriting.registry import (
     get_ready_made_font,
     list_ready_made_fonts,
     render_font_preview_png,
+    segment_font_script_runs,
+    shape_harfbuzz_run,
 )
-from app.handwriting.renderer import HandwritingRenderConfig, HandwrittenDocumentRenderer
+from app.handwriting.renderer import (
+    HandwritingRenderConfig,
+    HandwrittenDocumentRenderer,
+    _format_section_heading,
+)
 from app.handwriting.templates import (
     generate_filled_sample_png_for_font,
     generate_template_pdf,
@@ -291,3 +298,27 @@ def test_startup_recovers_interrupted_handwriting_jobs() -> None:
         db.refresh(job)
         assert job.status == "failed"
         assert job.error_code == "interrupted_by_restart"
+
+
+def test_hindi_script_segmentation_shaping_and_heading_dedup() -> None:
+    kalam = get_ready_made_font("organized_academic")
+    mixed = "Definition (अभिलक्षणिक समीकरण)"
+    runs = segment_font_script_runs(text=mixed, primary_font_path=kalam.font_file)
+    deva_runs = [(chunk, tag) for _fp, chunk, tag, _fb in runs if tag == "Deva"]
+    assert [chunk for chunk, _tag in deva_runs] == ["अभिलक्षणिक", "समीकरण"]
+
+    blob = hb.Blob.from_file_path(str(kalam.font_file))
+    face = hb.Face(blob)
+    hb_font = hb.Font(face)
+
+    # Without explicit Deva script tag, mixed/default shaping misses Indic reordering/ligatures.
+    buf_deva = shape_harfbuzz_run(hb_font, "अभिलक्षणिक", "Deva")
+    assert len(buf_deva.glyph_infos) < len("अभिलक्षणिक")
+    # First Devanagari cluster stays index 0 ('अ'), while short-i + 'भ' reorders within cluster 1.
+    gids_deva = [info.codepoint for info in buf_deva.glyph_infos]
+    assert len(gids_deva) == 8
+
+    # Duplicate heading numbering must not be prefixed twice.
+    assert _format_section_heading(1, "1. आइगेनमान") == "1. आइगेनमान"
+    assert _format_section_heading(2, "2.1 Eigenvalues") == "2.1 Eigenvalues"
+    assert _format_section_heading(3, "Basis and Dimension") == "3. Basis and Dimension"
