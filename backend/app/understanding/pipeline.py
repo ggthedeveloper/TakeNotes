@@ -74,6 +74,109 @@ def _merge_refs(left: list[SourceReference], right: list[SourceReference]) -> li
     return merged
 
 
+_TITLE_MATH_REPLACEMENTS = (
+    (r"\lambda", "λ"),
+    (r"\alpha", "α"),
+    (r"\beta", "β"),
+    (r"\gamma", "γ"),
+    (r"\delta", "δ"),
+    (r"\theta", "θ"),
+    (r"\sigma", "σ"),
+    (r"\mu", "μ"),
+    (r"\pi", "π"),
+    (r"\infty", "∞"),
+    (r"\cdot", "·"),
+    (r"\times", "×"),
+    (r"\leq", "≤"),
+    (r"\geq", "≥"),
+    (r"\neq", "≠"),
+    (r"\approx", "≈"),
+    (r"\det", "det"),
+    (r"\sum", "Σ"),
+    (r"\int", "∫"),
+)
+
+
+def _normalize_latex_for_title(inner: str) -> str:
+    text = inner.strip()
+    for src, dst in _TITLE_MATH_REPLACEMENTS:
+        text = text.replace(src, dst)
+    text = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"\1/\2", text)
+    text = re.sub(r"\\sqrt\{([^{}]+)\}", r"sqrt(\1)", text)
+    text = re.sub(r"\\(?:mathbf|mathrm|mathit|text|vec|hat|bar)\{([^{}]*)\}", r"\1", text)
+    text = re.sub(r"\\([A-Za-z]+)", r"\1", text)
+    return " ".join(text.split())
+
+
+def _safe_title_snippet(text: str, *, limit: int = 60, strip_dollars: bool = True) -> str:
+    """Trim a snippet to word boundaries without slicing inside inline LaTeX delimiters."""
+    cleaned = " ".join(text.strip().split())
+    if strip_dollars:
+        cleaned = re.sub(
+            r"\$\$([^$\n]+)\$\$", lambda m: _normalize_latex_for_title(m.group(1)), cleaned
+        )
+        cleaned = re.sub(
+            r"\$([^$\n]+)\$", lambda m: _normalize_latex_for_title(m.group(1)), cleaned
+        )
+        cleaned = cleaned.replace("$", "")
+    if len(cleaned) <= limit:
+        return cleaned.rstrip(".,:; ")
+    candidate = cleaned[:limit]
+    if " " in candidate:
+        candidate = candidate.rsplit(" ", 1)[0]
+    if candidate.count("$$") % 2 == 1:
+        candidate = candidate.rsplit("$$", 1)[0].rstrip()
+    if candidate.count("$") % 2 == 1:
+        candidate = candidate.rsplit("$", 1)[0].rstrip()
+    return candidate.rstrip(".,:; ") or cleaned[:limit].rstrip(".,:; ")
+
+
+_LATEX_COMMAND_HINT_RE = re.compile(
+    r"\\(?:frac|dfrac|tfrac|sum|int|prod|det|sqrt|begin|mathbf|mathrm|lambda|alpha|beta|theta|sigma|pi)\b"
+)
+
+
+def _extract_mock_equation(text: str) -> tuple[str, bool]:
+    """Extract an explicit equation or valid LaTeX expression without mangling braces."""
+    for pat in (
+        r"\$\$([^$\n]*=[^$\n]*)\$\$",
+        r"\$([^$\n]*=[^$\n]*)\$",
+        r"\\\[(.+?=.*?)\\\]",
+        r"\\\((.+?=.*?)\\\)",
+    ):
+        m = re.search(pat, text)
+        if m:
+            return m.group(1).strip(), True
+
+    if "=" in text:
+        tok = r"[A-Za-z0-9_\\^{}()+\-*/|]+"
+        rhs_tok = r"[A-Za-z0-9_\\^{}()+\-*/|]+"
+        plain_match = re.search(
+            rf"({tok}(?:[ \t]+{tok}){{0,3}}[ \t]*=[ \t]*{rhs_tok}(?:[ \t]+{rhs_tok}){{0,4}})",
+            text,
+        )
+        if plain_match and "=" in plain_match.group(1):
+            return plain_match.group(1).strip().rstrip(".,:; "), True
+        return text.strip(), True
+
+    for pat in (
+        r"\$\$([^$\n]+)\$\$",
+        r"\$([^$\n]+)\$",
+        r"\\\[(.+?)\\\]",
+        r"\\\((.+?)\\\)",
+    ):
+        m = re.search(pat, text)
+        if m and m.group(1).strip():
+            return m.group(1).strip(), True
+
+    if _LATEX_COMMAND_HINT_RE.search(text):
+        cmd_match = re.search(r"(\\[A-Za-z]+[A-Za-z0-9_\\^{}()+\-*/|, \t]*)", text)
+        if cmd_match:
+            return cmd_match.group(1).strip().rstrip(".,:; "), True
+
+    return text, False
+
+
 def _build_deterministic_mock_pass1(
     lecture_title: str,
     preprocessed: PreprocessedTranscript,
@@ -81,15 +184,17 @@ def _build_deterministic_mock_pass1(
 ) -> dict[str, Any]:
     first_para = preprocessed.paragraphs[0].text if preprocessed.paragraphs else lecture_title
     last_para = preprocessed.paragraphs[-1].text if preprocessed.paragraphs else ""
+    overview_excerpt = _safe_title_snippet(first_para, limit=240, strip_dollars=False)
+    conclusion_excerpt = _safe_title_snippet(last_para, limit=240, strip_dollars=False)
     return Pass1OverviewOutput(
         subject="Academic Lecture",
         main_topic=lecture_title,
         overview=(
             f"[{output_language}] Grounded overview based on lecture transcript: "
-            f"{first_para[:220]}"
+            f"{overview_excerpt}"
         ),
         learning_objectives=[f"Understand core concepts covered in {lecture_title}"],
-        conclusion=last_para[:220],
+        conclusion=conclusion_excerpt,
     ).model_dump()
 
 
@@ -100,7 +205,7 @@ def _build_deterministic_mock_pass2(
     topics = []
     for idx, chunk in enumerate(chunks, start=1):
         first_seg = preprocessed.segment_map.get(chunk.primary_segment_ids[0])
-        snippet = first_seg.text[:60] if first_seg else f"Section {idx}"
+        snippet = _safe_title_snippet(first_seg.text, limit=60) if first_seg else f"Section {idx}"
         topics.append(
             Pass2TopicBoundary(
                 title=f"Part {idx}: {snippet}",
@@ -141,7 +246,7 @@ def _build_deterministic_mock_pass3(
     concepts: list[Concept] = [
         Concept(
             concept_id=f"c_{chunk.sequence_number}_1",
-            title=lead.text[:64].rstrip(".,:;"),
+            title=_safe_title_snippet(lead.text, limit=64),
             definition=lead.text,
             detailed_explanation=" ".join(s.text for s in primary[:2]),
             importance="Introduced in lecture sequence.",
@@ -168,10 +273,11 @@ def _build_deterministic_mock_pass3(
             source_text=seg.text,
         )
         if "defined as" in lower or "means" in lower or "definition" in lower:
+            raw_term = seg.text.split(" is ")[0] if " is " in seg.text else "Key Term"
             definitions.append(
                 DefinitionItem(
                     definition_id=f"d_{chunk.sequence_number}_{len(definitions) + 1}",
-                    term=seg.text.split(" is ")[0][:50] if " is " in seg.text else "Key Term",
+                    term=_safe_title_snippet(raw_term, limit=50) or "Key Term",
                     definition=seg.text,
                     context="Derived from lecture explanation.",
                     sequence_number=len(definitions) + 1,
@@ -194,9 +300,13 @@ def _build_deterministic_mock_pass3(
                     source_references=[seg_ref],
                 )
             )
-        if "=" in seg.text or "equation" in lower or "formula" in lower:
-            expr_match = re.search(r"([A-Za-z0-9_\\^]+\s*=\s*[^.;,]+)", seg.text)
-            expr = expr_match.group(1).strip() if expr_match else seg.text
+        if (
+            "=" in seg.text
+            or "$" in seg.text
+            or re.search(r"\b(?:equation|formula)\b", lower)
+            or _LATEX_COMMAND_HINT_RE.search(seg.text)
+        ):
+            expr, has_valid_math = _extract_mock_equation(seg.text)
             equations.append(
                 Equation(
                     equation_id=f"eq_{chunk.sequence_number}_{len(equations) + 1}",
@@ -207,10 +317,10 @@ def _build_deterministic_mock_pass3(
                     derivation_steps=[seg.text],
                     numerical_substitutions=[],
                     final_result=None,
-                    is_uncertain=expr_match is None,
+                    is_uncertain=not has_valid_math,
                     uncertainty_note=(
-                        "Spoken formula without explicit '=' symbol; verify notation."
-                        if expr_match is None
+                        "Spoken formula without explicit '=' or LaTeX notation; verify notation."
+                        if not has_valid_math
                         else None
                     ),
                     sequence_number=len(equations) + 1,

@@ -20,7 +20,11 @@ from app.providers.llm_adapters import (
 )
 from app.providers.mock import MockLLMProvider
 from app.understanding.chunker import chunk_transcript
-from app.understanding.pipeline import LectureUnderstandingPipeline
+from app.understanding.pipeline import (
+    LectureUnderstandingPipeline,
+    _extract_mock_equation,
+    _safe_title_snippet,
+)
 from app.understanding.playlist_analyzer import aggregate_playlist_understanding
 from app.understanding.preprocessor import preprocess_transcript_segments
 from app.understanding.schemas import (
@@ -380,3 +384,57 @@ async def test_real_llm_adapters_structured_json_and_errors_via_mock_transport()
         await gemini_429.generate_structured(
             StructuredGenerationRequest(prompt="Test", output_schema=_TinySchema)
         )
+
+
+def test_mock_snippet_and_equation_extraction_preserve_latex() -> None:
+    text = (
+        r"1. Introduction to Eigenvalues: An eigenvector v satisfies "
+        r"$A\mathbf{v} = \lambda\mathbf{v}$ and $\det(A - \lambda I) = 0$."
+    )
+    snip = _safe_title_snippet(text, limit=64)
+    assert "$" not in snip
+    assert r"\ma" not in snip
+
+    ov = _safe_title_snippet(text, limit=75, strip_dollars=False)
+    assert ov.count("$") % 2 == 0
+
+    expr, has_eq = _extract_mock_equation(text)
+    assert has_eq is True
+    assert expr == r"A\mathbf{v} = \lambda\mathbf{v}"
+
+    spoken_only, has_spoken_eq = _extract_mock_equation(
+        "The characteristic polynomial equation vanishes at eigenvalues."
+    )
+    assert has_spoken_eq is False
+    assert "characteristic polynomial equation" in spoken_only
+
+    mixed_title = _safe_title_snippet(
+        r"Vector Equation $A\mathbf{v} = \lambda\mathbf{v}$ in $\det(A - \lambda I) = 0$",
+        limit=64,
+    )
+    assert "mathbf" not in mixed_title
+    assert "Av = λv" in mixed_title
+
+    det_eq, has_det_eq = _extract_mock_equation(r"Solve \det(A - \lambda I) = 0 for lambda.")
+    assert has_det_eq is True
+    assert r"\det(A - \lambda I) = 0" in det_eq
+
+    valid_latex_only, has_latex_math = _extract_mock_equation(
+        r"The formula uses $\frac{n(n+1)}{2}$ over natural numbers."
+    )
+    assert has_latex_math is True
+    assert r"\frac{n(n+1)}{2}" in valid_latex_only
+
+    cmd_only, has_cmd_math = _extract_mock_equation(
+        r"The formula involves \sum_{k=1}^n k^2 for partial sums."
+    )
+    assert has_cmd_math is True
+    assert r"\sum_{k=1}^n" in cmd_only
+
+    bounded_eq, has_bounded_eq = _extract_mock_equation(
+        "Definition: A basis is defined as a linearly independent spanning set where dimension = n."
+    )
+    assert has_bounded_eq is True
+    assert "Definition:" not in bounded_eq
+    assert len(bounded_eq) <= 40
+    assert "dimension = n" in bounded_eq
