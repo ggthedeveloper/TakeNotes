@@ -333,6 +333,11 @@ class ExportService:
                 font_size=config.handwriting_font_size,
                 line_spacing=config.line_spacing,
                 natural_variation_enabled=config.natural_variation_enabled,
+                include_toc=config.include_toc,
+                include_formula_sheet=config.include_formula_sheet,
+                include_glossary=config.include_glossary,
+                include_source_references=config.include_source_references,
+                section_numbering=config.section_numbering,
                 dpi=min(config.dpi, 150),
             )
             rendered = HandwrittenDocumentRenderer().render(
@@ -340,7 +345,6 @@ class ExportService:
                 config=hw_cfg,
                 custom_font_path=custom_ttf,
                 variant_glyph_map=variant_map,
-                max_pages=1,
             )
             return ExportPreviewResponse(
                 format=config.format,

@@ -39,6 +39,44 @@ def _format_section_heading(sequence_number: int, title: str) -> str:
         return cleaned
     return f"{sequence_number}. {cleaned}"
 
+
+def _clean_inline_math_for_handwriting(text: str) -> str:
+    """Replace inline $...$ LaTeX tokens with readable plain mathematical notation."""
+    if "$" not in text and "\\" not in text:
+        return text
+    replacements = (
+        (r"\lambda", "λ"),
+        (r"\alpha", "α"),
+        (r"\beta", "β"),
+        (r"\theta", "θ"),
+        (r"\pi", "π"),
+        (r"\cdot", "·"),
+        (r"\times", "×"),
+        (r"\det", "det"),
+    )
+
+    def _clean_expr(match: re.Match[str]) -> str:
+        inner = match.group(1).strip()
+        for src, dst in replacements:
+            inner = inner.replace(src, dst)
+        inner = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", inner)
+        inner = re.sub(r"\\(?:mathbf|mathrm|mathit|text)\{([^}]*)\}", r"\1", inner)
+        return inner
+
+    out = re.sub(r"\$\$?([^$\n]+?)\$\$?", _clean_expr, text)
+    if "\\" in out:
+        for src, dst in replacements:
+            out = out.replace(src, dst)
+        out = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", out)
+        out = re.sub(r"\\(?:mathbf|mathrm|mathit|text)\{([^}]*)\}", r"\1", out)
+    return out
+
+
+def _is_prose_not_math(expr: str) -> bool:
+    prose_only = re.sub(r"\$[^$\n]+\$|\\[A-Za-z]+", "", expr)
+    prose_words = re.findall(r"\b[a-z]{4,}\b", prose_only.lower())
+    return len(prose_words) >= 4 and not re.search(r"\\(?:frac|sum|int|det|sqrt)", expr)
+
 PageStyle = Literal["ruled", "plain", "grid", "dotted", "custom"]
 PageSize = Literal["A4", "A5", "Letter", "Legal", "custom"]
 Orientation = Literal["portrait", "landscape"]
@@ -82,6 +120,12 @@ class HandwritingRenderConfig(BaseModel):
     underline_headings: bool = True
     highlight_definitions: bool = True
     hand_drawn_diagrams: bool = True
+    include_toc: bool = True
+    include_learning_objectives: bool = True
+    include_formula_sheet: bool = True
+    include_glossary: bool = True
+    include_source_references: bool = True
+    section_numbering: bool = True
     deterministic_seed: int = 42
     dpi: int = Field(default=150, ge=96, le=300)
 
@@ -171,16 +215,61 @@ class HandwrittenDocumentRenderer:
         report = RenderFallbackReport()
         pages: list[np.ndarray] = []
 
+        def _measure_text_width(text: str, font_size: int) -> float:
+            if not text.strip():
+                return 0.0
+            blob = hb.Blob.from_file_path(str(primary_font_path))
+            face = hb.Face(blob)
+            hb_font = hb.Font(face)
+            sc_primary = float(font_size) / max(1, face.upem)
+            total = 0.0
+            for run_fp, run_txt, sc_tag, is_fb in segment_font_script_runs(
+                text=text, primary_font_path=primary_font_path
+            ):
+                if is_fb or run_fp != primary_font_path:
+                    r_blob = hb.Blob.from_file_path(str(run_fp))
+                    r_face = hb.Face(r_blob)
+                    r_hb = hb.Font(r_face)
+                    r_sc = float(font_size) / max(1, r_face.upem)
+                else:
+                    r_hb = hb_font
+                    r_sc = sc_primary
+                buf = shape_harfbuzz_run(r_hb, run_txt, sc_tag)
+                spacing = config.letter_spacing if sc_tag != "Deva" else 0.0
+                total += sum(
+                    p.x_advance * r_sc + (spacing if p.x_advance > 0 else 0.0)
+                    for p in buf.glyph_positions
+                )
+            return total
+
+        content_left = float(config.left_margin_px)
+        content_right = float(page_w - config.right_margin_px)
+        usable_w = max(220.0, content_right - content_left)
+        effective_top_y = float(max(config.top_margin_px, 92))
+        effective_max_y = float(min(page_h - config.bottom_margin_px, page_h - 56))
+        max_y = max(effective_top_y + 120.0, effective_max_y)
+        line_h = float(config.font_size) * config.line_spacing
+
+        header_font_size = max(16, int(config.font_size * 0.7))
+        header_title = document.title.strip()
+        if _measure_text_width(header_title, header_font_size) > usable_w * 0.94:
+            while (
+                header_title
+                and _measure_text_width(f"{header_title}...", header_font_size) > usable_w * 0.94
+            ):
+                header_title = header_title[:-1].rstrip()
+            header_title = f"{header_title}..." if header_title else document.title[:24]
+
         def _new_page() -> np.ndarray:
             p = self._create_paper_background(page_w, page_h, config)
             # Header title & margin label
             self._draw_text_line(
                 canvas=p,
-                text=document.title[:68],
+                text=header_title,
                 x=float(config.left_margin_px),
                 y=52.0,
                 font_path=primary_font_path,
-                font_size=max(16, int(config.font_size * 0.7)),
+                font_size=header_font_size,
                 ink_rgb=(100, 116, 139),
                 config=config,
                 rng=rng,
@@ -192,18 +281,18 @@ class HandwrittenDocumentRenderer:
             return p
 
         curr_page = _new_page()
-        cursor_y = float(config.top_margin_px)
-        content_left = float(config.left_margin_px)
-        content_right = float(page_w - config.right_margin_px)
-        usable_w = max(220.0, content_right - content_left)
-        max_y = float(page_h - config.bottom_margin_px)
-        line_h = float(config.font_size) * config.line_spacing
+        cursor_y = effective_top_y
+        page_limit_reached = False
 
-        def _ensure_space(needed_px: float) -> None:
-            nonlocal curr_page, cursor_y
+        def _ensure_space(needed_px: float) -> bool:
+            nonlocal curr_page, cursor_y, page_limit_reached
             if cursor_y + needed_px > max_y:
+                if max_pages and len(pages) >= max_pages:
+                    page_limit_reached = True
+                    return False
                 curr_page = _new_page()
-                cursor_y = float(config.top_margin_px)
+                cursor_y = effective_top_y
+            return True
 
         def _write_wrapped_paragraph(
             text: str,
@@ -217,58 +306,82 @@ class HandwrittenDocumentRenderer:
             underline: bool = False,
         ) -> None:
             nonlocal cursor_y
-            words = text.split()
-            if not words:
+            if page_limit_reached:
+                return
+            cleaned_text = _clean_inline_math_for_handwriting(text)
+            raw_paragraphs = [seg.strip() for seg in cleaned_text.splitlines() if seg.strip()]
+            if not raw_paragraphs:
                 return
             avail_w = max(140.0, usable_w - indent_px)
-            lines = self._wrap_text(words, avail_w, size, primary_font_path, config)
             step = float(size) * config.line_spacing
 
-            block_start_y = cursor_y
-            for line in lines:
-                _ensure_space(step + 6.0)
-                if highlight_bg:
-                    hl_y0 = max(0, int(cursor_y - size * 0.88))
-                    hl_y1 = min(curr_page.shape[0], int(cursor_y + size * 0.28))
-                    hl_x0 = int(content_left + indent_px - 4)
-                    hl_x1 = min(curr_page.shape[1] - 10, int(content_right))
-                    curr_page[hl_y0:hl_y1, hl_x0:hl_x1] = (
-                        curr_page[hl_y0:hl_y1, hl_x0:hl_x1].astype(np.float32) * 0.55
-                        + np.array(highlight_rgb, dtype=np.float32) * 0.45
-                    ).astype(np.uint8)
+            for para in raw_paragraphs:
+                words = para.split()
+                if not words:
+                    continue
+                lines = self._wrap_text(words, avail_w, size, primary_font_path, config)
+                for line in lines:
+                    if not _ensure_space(step + 6.0):
+                        return
+                    if highlight_bg:
+                        hl_y0 = max(0, int(cursor_y - size * 0.88))
+                        hl_y1 = min(curr_page.shape[0], int(cursor_y + size * 0.28))
+                        hl_x0 = int(content_left + indent_px - 4)
+                        hl_x1 = min(curr_page.shape[1] - 10, int(content_right))
+                        curr_page[hl_y0:hl_y1, hl_x0:hl_x1] = (
+                            curr_page[hl_y0:hl_y1, hl_x0:hl_x1].astype(np.float32) * 0.55
+                            + np.array(highlight_rgb, dtype=np.float32) * 0.45
+                        ).astype(np.uint8)
 
-                end_x = self._draw_text_line(
-                    canvas=curr_page,
-                    text=line,
-                    x=content_left + indent_px,
-                    y=cursor_y,
-                    font_path=primary_font_path,
-                    font_size=size,
-                    ink_rgb=color,
-                    config=config,
-                    rng=rng,
-                    report=report,
-                    allow_variation=allow_variation,
-                    variant_glyph_map=variant_glyph_map,
-                )
-                if underline:
-                    uy = min(curr_page.shape[0] - 2, int(cursor_y + 6))
-                    ux0 = int(content_left + indent_px)
-                    ux1 = int(min(content_right, end_x))
-                    curr_page[uy : uy + 2, ux0:ux1] = np.array(color, dtype=np.uint8)
-                if left_bar_color is not None:
-                    by0 = max(0, int(cursor_y - size * 0.8))
-                    by1 = min(curr_page.shape[0], int(cursor_y + 8))
-                    bx = max(8, int(content_left + indent_px - 12))
-                    curr_page[by0:by1, bx : bx + 4] = np.array(left_bar_color, dtype=np.uint8)
+                    end_x = self._draw_text_line(
+                        canvas=curr_page,
+                        text=line,
+                        x=content_left + indent_px,
+                        y=cursor_y,
+                        font_path=primary_font_path,
+                        font_size=size,
+                        ink_rgb=color,
+                        config=config,
+                        rng=rng,
+                        report=report,
+                        allow_variation=allow_variation,
+                        variant_glyph_map=variant_glyph_map,
+                    )
+                    if underline:
+                        uy = min(curr_page.shape[0] - 2, int(cursor_y + 6))
+                        ux0 = int(content_left + indent_px)
+                        ux1 = int(min(content_right, end_x))
+                        curr_page[uy : uy + 2, ux0:ux1] = np.array(color, dtype=np.uint8)
+                    if left_bar_color is not None:
+                        by0 = max(0, int(cursor_y - size * 0.8))
+                        by1 = min(curr_page.shape[0], int(cursor_y + 8))
+                        bx = max(8, int(content_left + indent_px - 12))
+                        curr_page[by0:by1, bx : bx + 4] = np.array(left_bar_color, dtype=np.uint8)
 
-                cursor_y += step
-            _ = block_start_y
+                    cursor_y += step
 
         def _paste_rgba(rgba_img: Image.Image, indent_px: float = 12.0) -> None:
             nonlocal cursor_y
-            _ensure_space(float(rgba_img.height) + 16.0)
-            arr = np.array(rgba_img)
+            if page_limit_reached:
+                return
+            max_avail_w = max(80, int(usable_w - indent_px - 4))
+            max_avail_h = max(80, int(max_y - effective_top_y - 24))
+            img_to_paste = rgba_img
+            if img_to_paste.width > max_avail_w or img_to_paste.height > max_avail_h:
+                scale = min(
+                    max_avail_w / max(1, img_to_paste.width),
+                    max_avail_h / max(1, img_to_paste.height),
+                )
+                img_to_paste = img_to_paste.resize(
+                    (
+                        max(24, int(round(img_to_paste.width * scale))),
+                        max(24, int(round(img_to_paste.height * scale))),
+                    ),
+                    Image.Resampling.LANCZOS,
+                )
+            if not _ensure_space(float(img_to_paste.height) + 16.0):
+                return
+            arr = np.array(img_to_paste)
             h_i, w_i = arr.shape[:2]
             px = int(content_left + indent_px)
             py = int(cursor_y - 12)
@@ -297,8 +410,13 @@ class HandwrittenDocumentRenderer:
             elif blk.block_type == "definition":
                 _ensure_space(line_h * 2.0)
                 if blk.title:
+                    def_hdr = (
+                        blk.title.strip()
+                        if blk.title.strip().lower().startswith("definition")
+                        else f"Definition — {blk.title.strip()}"
+                    )
                     _write_wrapped_paragraph(
-                        f"Definition — {blk.title}:",
+                        f"{def_hdr.rstrip(':')}:",
                         size=config.font_size,
                         color=heading_rgb,
                         highlight_bg=config.highlight_definitions,
@@ -320,24 +438,59 @@ class HandwrittenDocumentRenderer:
                     )
                 expr = blk.latex or blk.text
                 if expr:
-                    math_res = render_math_expression_rgba(
-                        latex=expr,
-                        ink_rgb=ink_rgb,
-                        max_width_px=int(usable_w - 24),
+                    if _is_prose_not_math(expr):
+                        _write_wrapped_paragraph(
+                            expr,
+                            size=config.font_size,
+                            color=ink_rgb,
+                            indent_px=20.0,
+                        )
+                    else:
+                        math_res = render_math_expression_rgba(
+                            latex=expr,
+                            ink_rgb=ink_rgb,
+                            max_width_px=int(usable_w - 24),
+                        )
+                        report.math_expressions_rendered += 1
+                        _paste_rgba(math_res.image, indent_px=20.0)
+                for var, desc in blk.variables.items():
+                    _write_wrapped_paragraph(
+                        f"{var}: {desc}",
+                        size=max(16, int(config.font_size * 0.85)),
+                        color=ink_rgb,
+                        indent_px=24.0,
                     )
-                    report.math_expressions_rendered += 1
-                    _paste_rgba(math_res.image, indent_px=20.0)
             elif blk.block_type == "derivation":
+                raw_deriv = (blk.title or "Derivation").strip()
+                deriv_hdr = (
+                    raw_deriv
+                    if raw_deriv.lower().startswith("derivation")
+                    else f"Derivation: {raw_deriv}"
+                )
                 _write_wrapped_paragraph(
-                    blk.title or "Derivation",
+                    deriv_hdr,
                     size=config.font_size,
                     color=heading_rgb,
                 )
+                if blk.text:
+                    _write_wrapped_paragraph(
+                        blk.text,
+                        size=config.font_size,
+                        color=ink_rgb,
+                        indent_px=16.0,
+                    )
                 for step_idx, step in enumerate(blk.steps, start=1):
                     is_code_line = any(
                         kw in step for kw in ("def ", "for ", "return ", "import ", "range(")
                     )
-                    if ("=" in step or "\\" in step) and not is_code_line:
+                    prose_only = re.sub(r"\$[^$\n]+\$|\\[A-Za-z]+", "", step)
+                    prose_words = re.findall(r"\b[a-z]{4,}\b", prose_only.lower())
+                    is_pure_math = (
+                        ("=" in step or "\\" in step)
+                        and not is_code_line
+                        and len(prose_words) <= 1
+                    )
+                    if is_pure_math:
                         math_res = render_math_expression_rgba(
                             latex=f"{step_idx})\\ {step}" if "\\" in step else step,
                             ink_rgb=ink_rgb,
@@ -447,7 +600,7 @@ class HandwrittenDocumentRenderer:
                     )
             cursor_y += 6.0
 
-        # Render Document Header & Overview
+        # Render Document Header, Overview, Learning Objectives & TOC
         _write_wrapped_paragraph(
             document.title,
             size=int(config.font_size * 1.35),
@@ -461,14 +614,66 @@ class HandwrittenDocumentRenderer:
                 color=(79, 70, 229),
             )
         if document.overview:
+            _write_wrapped_paragraph(
+                "Overview",
+                size=int(config.font_size * 1.08),
+                color=heading_rgb,
+                underline=config.underline_headings,
+            )
             _write_wrapped_paragraph(document.overview, size=config.font_size, color=ink_rgb)
+
+        if config.include_learning_objectives and document.learning_objectives:
+            _ensure_space(line_h * 2.0)
+            _write_wrapped_paragraph(
+                "Learning Objectives",
+                size=int(config.font_size * 1.08),
+                color=heading_rgb,
+                underline=config.underline_headings,
+            )
+            for obj in document.learning_objectives:
+                if page_limit_reached:
+                    break
+                _write_wrapped_paragraph(
+                    f"• {obj}",
+                    size=config.font_size,
+                    color=ink_rgb,
+                    indent_px=16.0,
+                )
+
+        if config.include_toc and document.table_of_contents and not page_limit_reached:
+            _ensure_space(line_h * 2.5)
+            _write_wrapped_paragraph(
+                "Table of Contents",
+                size=int(config.font_size * 1.08),
+                color=heading_rgb,
+                underline=config.underline_headings,
+            )
+            for item in document.table_of_contents:
+                if page_limit_reached:
+                    break
+                mins = int(item.start_time) // 60
+                secs = int(item.start_time) % 60
+                lec_note = f" ({item.lecture_title})" if item.lecture_title else ""
+                _write_wrapped_paragraph(
+                    f"{item.sequence_number}. {item.title}{lec_note} [{mins:02d}:{secs:02d}]",
+                    size=max(16, int(config.font_size * 0.9)),
+                    color=ink_rgb,
+                    indent_px=14.0,
+                )
         cursor_y += 10.0
 
         for section in document.sections:
-            if max_pages and len(pages) >= max_pages:
+            if page_limit_reached or (
+                max_pages and len(pages) >= max_pages and cursor_y + line_h * 3.0 > max_y
+            ):
                 break
-            _ensure_space(line_h * 3.0)
-            sec_title = _format_section_heading(section.sequence_number, section.title)
+            if not _ensure_space(line_h * 3.0):
+                break
+            sec_title = (
+                _format_section_heading(section.sequence_number, section.title)
+                if config.section_numbering
+                else section.title.strip()
+            )
             if section.lecture_title:
                 sec_title = f"[{section.lecture_title}] {sec_title}"
             _write_wrapped_paragraph(
@@ -481,23 +686,84 @@ class HandwrittenDocumentRenderer:
                 _write_wrapped_paragraph(section.summary, size=config.font_size, color=ink_rgb)
 
             for blk in section.blocks:
-                if max_pages and len(pages) >= max_pages:
+                if page_limit_reached:
                     break
                 _render_block(blk)
 
             for sub in section.subsections:
-                if max_pages and len(pages) >= max_pages:
+                if page_limit_reached:
                     break
-                _ensure_space(line_h * 2.0)
+                if not _ensure_space(line_h * 2.0):
+                    break
                 _write_wrapped_paragraph(
                     f"{section.sequence_number}.{sub.sequence_number} {sub.title}",
                     size=int(config.font_size * 1.08),
                     color=heading_rgb,
                 )
                 for blk in sub.blocks:
-                    if max_pages and len(pages) >= max_pages:
+                    if page_limit_reached:
                         break
                     _render_block(blk)
+
+        if (
+            config.include_formula_sheet
+            and document.formula_sheet
+            and not page_limit_reached
+            and _ensure_space(line_h * 3.0)
+        ):
+            _write_wrapped_paragraph(
+                "Formula Sheet",
+                size=int(config.font_size * 1.22),
+                color=heading_rgb,
+                underline=config.underline_headings,
+            )
+            for entry in document.formula_sheet:
+                if page_limit_reached:
+                    break
+                _write_wrapped_paragraph(
+                    f"• {entry.name}",
+                    size=config.font_size,
+                    color=heading_rgb,
+                    indent_px=12.0,
+                )
+                if entry.latex:
+                    if _is_prose_not_math(entry.latex):
+                        _write_wrapped_paragraph(
+                            entry.latex,
+                            size=config.font_size,
+                            color=ink_rgb,
+                            indent_px=22.0,
+                        )
+                    else:
+                        math_res = render_math_expression_rgba(
+                            latex=entry.latex,
+                            ink_rgb=ink_rgb,
+                            max_width_px=int(usable_w - 28),
+                        )
+                        report.math_expressions_rendered += 1
+                        _paste_rgba(math_res.image, indent_px=22.0)
+
+        if (
+            config.include_glossary
+            and document.glossary
+            and not page_limit_reached
+            and _ensure_space(line_h * 3.0)
+        ):
+            _write_wrapped_paragraph(
+                "Glossary",
+                size=int(config.font_size * 1.22),
+                color=heading_rgb,
+                underline=config.underline_headings,
+            )
+            for g in document.glossary:
+                if page_limit_reached:
+                    break
+                _write_wrapped_paragraph(
+                    f"• {g.term}: {g.definition}",
+                    size=config.font_size,
+                    color=ink_rgb,
+                    indent_px=12.0,
+                )
 
         # Stamp page numbers onto every page
         total_pages = len(pages)
@@ -657,6 +923,20 @@ class HandwrittenDocumentRenderer:
         lines: list[str] = []
         current = ""
         for word in words:
+            if _measure(word) > safe_max:
+                if current:
+                    lines.append(current)
+                    current = ""
+                frag = ""
+                for ch in word:
+                    cand = frag + ch
+                    if frag and _measure(cand) > safe_max:
+                        lines.append(frag)
+                        frag = ch
+                    else:
+                        frag = cand
+                current = frag
+                continue
             candidate = f"{current} {word}".strip() if current else word
             if current and _measure(candidate) > safe_max:
                 lines.append(current)
@@ -802,19 +1082,61 @@ class HandwrittenDocumentRenderer:
         font_size: int,
     ) -> Image.Image:
         col_count = max(1, len(headers) if headers else (len(rows[0]) if rows else 1))
-        col_w = max(90, max_width_px // col_count)
-        row_h = max(36, int(font_size * 1.7))
-        total_rows = (1 if headers else 0) + len(rows)
+        col_w = max(90, (max_width_px - 4) // col_count)
         total_w = col_w * col_count + 4
-        total_h = row_h * max(1, total_rows) + 4
+        max_chars = max(12, int((col_w - 18) / max(8.0, font_size * 0.56)))
+        cell_line_h = max(24, int(font_size * 1.35))
 
+        def _wrap_cell(raw: object) -> list[str]:
+            text = _clean_inline_math_for_handwriting(str(raw).strip())
+            if not text:
+                return [""]
+            out_lines: list[str] = []
+            cur = ""
+            for token in text.split():
+                while len(token) > max_chars:
+                    if cur:
+                        out_lines.append(cur)
+                        cur = ""
+                    out_lines.append(token[:max_chars])
+                    token = token[max_chars:]
+                cand = f"{cur} {token}".strip() if cur else token
+                if cur and len(cand) > max_chars:
+                    out_lines.append(cur)
+                    cur = token
+                else:
+                    cur = cand
+            if cur:
+                out_lines.append(cur)
+            return out_lines or [""]
+
+        all_rows: list[tuple[bool, list[list[str]], int]] = []
+        if headers:
+            wrapped_hdrs = [_wrap_cell(cell) for cell in headers[:col_count]]
+            wrapped_hdrs.extend([[""]] * max(0, col_count - len(wrapped_hdrs)))
+            hdr_lines = max((len(c) for c in wrapped_hdrs), default=1)
+            all_rows.append((True, wrapped_hdrs, max(36, hdr_lines * cell_line_h + 12)))
+        for row in rows:
+            wrapped_cells = [_wrap_cell(cell) for cell in row[:col_count]]
+            wrapped_cells.extend([[""]] * max(0, col_count - len(wrapped_cells)))
+            r_lines = max((len(c) for c in wrapped_cells), default=1)
+            all_rows.append((False, wrapped_cells, max(36, r_lines * cell_line_h + 12)))
+        if not all_rows:
+            all_rows.append((False, [[""] for _ in range(col_count)], 36))
+
+        total_h = sum(r_h for _is_hdr, _cells, r_h in all_rows) + 4
         img = Image.new("RGB", (total_w, total_h), (255, 255, 255))
         draw = ImageDraw.Draw(img)
-        if headers:
-            draw.rectangle([2, 2, total_w - 2, 2 + row_h], fill=(238, 242, 255))
-        for r in range(total_rows + 1):
-            y = 2 + r * row_h
-            draw.line([(2, y), (total_w - 2, y)], fill=accent_rgb, width=1)
+
+        y_cursor = 2
+        row_tops: list[int] = []
+        for is_hdr, _cells, r_h in all_rows:
+            row_tops.append(y_cursor)
+            if is_hdr:
+                draw.rectangle([2, y_cursor, total_w - 2, y_cursor + r_h], fill=(238, 242, 255))
+            draw.line([(2, y_cursor), (total_w - 2, y_cursor)], fill=accent_rgb, width=1)
+            y_cursor += r_h
+        draw.line([(2, y_cursor), (total_w - 2, y_cursor)], fill=accent_rgb, width=1)
         for c_idx in range(col_count + 1):
             x = 2 + c_idx * col_w
             draw.line([(x, 2), (x, total_h - 2)], fill=accent_rgb, width=1)
@@ -822,32 +1144,21 @@ class HandwrittenDocumentRenderer:
         arr = np.array(img)
         from app.handwriting.registry import _shape_and_rasterize_line
 
-        r_ptr = 0
-        if headers:
-            for c_idx, cell in enumerate(headers[:col_count]):
-                _shape_and_rasterize_line(
-                    text=str(cell)[:26],
-                    primary_font_path=font_path,
-                    font_size=font_size,
-                    canvas=arr,
-                    start_x=float(10 + c_idx * col_w),
-                    baseline_y=float(2 + int(row_h * 0.72)),
-                    ink_rgb=accent_rgb,
-                )
-            r_ptr = 1
-
-        for row in rows:
-            for c_idx, cell in enumerate(row[:col_count]):
-                _shape_and_rasterize_line(
-                    text=str(cell)[:26],
-                    primary_font_path=font_path,
-                    font_size=font_size,
-                    canvas=arr,
-                    start_x=float(10 + c_idx * col_w),
-                    baseline_y=float(2 + r_ptr * row_h + int(row_h * 0.72)),
-                    ink_rgb=ink_rgb,
-                )
-            r_ptr += 1
+        for (is_hdr, cells, _r_h), r_top in zip(all_rows, row_tops, strict=True):
+            cell_color = accent_rgb if is_hdr else ink_rgb
+            for c_idx, lines in enumerate(cells):
+                for l_idx, line_txt in enumerate(lines):
+                    if not line_txt:
+                        continue
+                    _shape_and_rasterize_line(
+                        text=line_txt,
+                        primary_font_path=font_path,
+                        font_size=font_size,
+                        canvas=arr,
+                        start_x=float(10 + c_idx * col_w),
+                        baseline_y=float(r_top + 6 + int(font_size * 0.95) + l_idx * cell_line_h),
+                        ink_rgb=cell_color,
+                    )
 
         alpha = np.full((total_h, total_w), 255, dtype=np.uint8)
         return Image.fromarray(np.dstack([arr, alpha]), mode="RGBA")

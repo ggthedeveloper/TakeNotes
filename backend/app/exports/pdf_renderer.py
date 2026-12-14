@@ -536,8 +536,14 @@ def render_professional_pdf(
         if blk.block_type == "heading":
             story.append(_p(f"{blk.title or blk.text}{ref_str}", h2_style))
         elif blk.block_type == "definition":
+            raw_def_title = (blk.title or "Term").strip()
+            def_heading = (
+                raw_def_title
+                if raw_def_title.lower().startswith("definition")
+                else f"Definition: {raw_def_title}"
+            )
             content = [
-                _p(f"Definition: {blk.title or 'Term'}{ref_str}", h2_style),
+                _p(f"{def_heading}{ref_str}", h2_style),
                 _p(blk.text, body_style),
             ]
             box = Table([[content]], colWidths=[usable_w])
@@ -564,7 +570,13 @@ def render_professional_pdf(
             if items:
                 story.append(KeepTogether([*items, Spacer(1, 6)]))
         elif blk.block_type == "derivation":
-            grp = [_p(f"Derivation: {blk.title or 'Steps'}{ref_str}", h2_style)]
+            raw_deriv_title = (blk.title or "Steps").strip()
+            deriv_heading = (
+                raw_deriv_title
+                if raw_deriv_title.lower().startswith("derivation")
+                else f"Derivation: {raw_deriv_title}"
+            )
+            grp = [_p(f"{deriv_heading}{ref_str}", h2_style)]
             for idx, st in enumerate(blk.steps, start=1):
                 grp.append(_p(f"{idx}. {st}", body_style))
             story.append(KeepTogether([*grp, Spacer(1, 6)]))
@@ -739,6 +751,11 @@ def _to_handwriting_config(config: ExportConfiguration) -> HandwritingRenderConf
         top_margin_px=max(40, min(200, int(round(config.margins.top * px_per_mm)))),
         bottom_margin_px=max(40, min(180, int(round(config.margins.bottom * px_per_mm)))),
         natural_variation_enabled=config.natural_variation_enabled,
+        include_toc=config.include_toc,
+        include_formula_sheet=config.include_formula_sheet,
+        include_glossary=config.include_glossary,
+        include_source_references=config.include_source_references,
+        section_numbering=config.section_numbering,
         dpi=config.dpi,
     )
 

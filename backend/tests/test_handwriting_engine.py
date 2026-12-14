@@ -322,3 +322,117 @@ def test_hindi_script_segmentation_shaping_and_heading_dedup() -> None:
     assert _format_section_heading(1, "1. आइगेनमान") == "1. आइगेनमान"
     assert _format_section_heading(2, "2.1 Eigenvalues") == "2.1 Eigenvalues"
     assert _format_section_heading(3, "Basis and Dimension") == "3. Basis and Dimension"
+
+
+def test_handwritten_renderer_full_document_sections_and_strict_pagination() -> None:
+    from app.notes.schemas import FormulaSheetEntry, GlossaryEntry, TableOfContentsItem
+
+    doc = LectureNotesDocument(
+        title="Multipage Handwriting Completeness Test — Very Long Title Spanning Width Safely",
+        subtitle="Full Overview, Definitions, Derivations, Long Tables & Formula Sheet",
+        overview=(
+            "Core overview section verifying introductory summary never gets lost across pages."
+        ),
+        learning_objectives=[
+            "Objective 1: Master vector spaces and eigenvalues.",
+            "Objective 2: Verify formula sheet and glossary pagination.",
+        ],
+        table_of_contents=[
+            TableOfContentsItem(
+                section_id="sec-1",
+                title="Linear Systems & Long Tokens",
+                sequence_number=1,
+                start_time=0.0,
+                end_time=120.0,
+            ),
+            TableOfContentsItem(
+                section_id="sec-2",
+                title="Eigenvalues & Spectral Theorem",
+                sequence_number=2,
+                start_time=120.0,
+                end_time=240.0,
+            ),
+        ],
+        sections=[
+            NotesSection(
+                section_id=f"sec-{idx}",
+                title=f"Section {idx}: Detailed Concepts",
+                sequence_number=idx,
+                summary="Comprehensive walkthrough with equations and comparison table.",
+                blocks=[
+                    ContentBlock(
+                        block_id=f"d-{idx}",
+                        block_type="definition",
+                        title="Definition: Characteristic Polynomial",
+                        text="LongUnbrokenSuperTokenWithoutSpacesThatMustWrapCleanlyAcrossLines "
+                        + ("Explains invariant subspaces and spectral roots. " * 6),
+                    ),
+                    ContentBlock(
+                        block_id=f"eq-{idx}",
+                        block_type="equation",
+                        title="Characteristic Equation",
+                        latex=r"\det(A - \lambda I) = 0",
+                        variables={"A": "Square matrix", "lambda": "Eigenvalue scalar"},
+                    ),
+                    ContentBlock(
+                        block_id=f"drv-{idx}",
+                        block_type="derivation",
+                        title="Derivation: Trace & Determinant",
+                        steps=[
+                            (
+                                "Consider $A\\mathbf{v} = \\lambda\\mathbf{v}$ for "
+                                "nonzero $\\mathbf{v}$."
+                            ),
+                            "Rewrite as $(A - \\lambda I)\\mathbf{v} = 0$.",
+                            "Therefore $\\det(A - \\lambda I) = 0$.",
+                        ],
+                    ),
+                    ContentBlock(
+                        block_id=f"tbl-{idx}",
+                        block_type="comparison_table",
+                        title="Comparison Without 26-Char Truncation",
+                        table_headers=["Property Name (Complete Header Text)", "Spectral Behavior"],
+                        table_rows=[
+                            [
+                                (
+                                    "Distinct Eigenvalues Guarantee Diagonalizability "
+                                    "Over Real or Complex Fields"
+                                ),
+                                "Sum of eigenvalues equals trace of matrix A.",
+                            ]
+                        ],
+                    ),
+                ],
+            )
+            for idx in (1, 2)
+        ],
+        formula_sheet=[
+            FormulaSheetEntry(
+                equation_id=f"f-{idx}",
+                name=f"Formula {idx}: Eigenrelation Identity",
+                latex=r"A\mathbf{v} = \lambda\mathbf{v}",
+            )
+            for idx in range(1, 5)
+        ],
+        glossary=[
+            GlossaryEntry(
+                definition_id="g-1",
+                term="Eigenspace",
+                definition="Kernel of (A - lambda I) corresponding to eigenvalue lambda.",
+            )
+        ],
+    )
+
+    renderer = HandwrittenDocumentRenderer()
+    full = renderer.render(document=doc, config=HandwritingRenderConfig(font_id="neat_student"))
+    assert full.page_count >= 2
+    assert len(full.pages_png) == full.page_count
+    assert full.fallback_report["math_expressions_rendered"] >= 6
+
+    clamped = renderer.render(
+        document=doc,
+        config=HandwritingRenderConfig(font_id="neat_student"),
+        max_pages=1,
+    )
+    assert clamped.page_count == 1
+    assert len(clamped.pages_png) == 1

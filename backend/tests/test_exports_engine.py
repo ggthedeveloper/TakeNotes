@@ -372,3 +372,116 @@ def test_startup_recovery_marks_interrupted_document_exports_failed(db_session: 
     db_session.refresh(exp)
     assert exp.status == "failed"
     assert Path(str(Path(__file__))).exists()
+
+
+def test_r12_svg_overview_width_and_handwriting_math_cleanup() -> None:
+    from app.handwriting.renderer import _clean_inline_math_for_handwriting
+
+    cleaned = _clean_inline_math_for_handwriting(
+        r"Here $A\mathbf{v} = \lambda\mathbf{v}$ and $\det(A - \lambda I) = 0$."
+    )
+    assert "$" not in cleaned
+    assert r"\mathbf" not in cleaned
+    assert "Av = λv" in cleaned
+
+    long_title_doc = LectureNotesDocument(
+        title="Hindi Hinglish Eigenvalues — Very Long Course Documentation Header",
+        sections=[],
+    )
+    raw_svg, fname, mime, count = export_svg_package(
+        long_title_doc,
+        ExportConfiguration(document_id=uuid.uuid4(), format="svg"),
+    )
+    assert fname == "document_overview.svg"
+    assert mime == "image/svg+xml"
+    assert count == 1
+    assert 'width="288"' not in raw_svg.decode("utf-8")
+
+    prefixed_doc = LectureNotesDocument(
+        title="Prefix Dedup Notes",
+        sections=[
+            {
+                "section_id": "s1",
+                "sequence_number": 1,
+                "title": "Eigenvalues",
+                "blocks": [
+                    {
+                        "block_id": "b1",
+                        "block_type": "definition",
+                        "title": "Definition: Eigenvalue",
+                        "text": "Scalar lambda such that Av = lambda v.",
+                    },
+                    {
+                        "block_id": "b2",
+                        "block_type": "derivation",
+                        "title": "Derivation: Characteristic Equation",
+                        "steps": ["det(A - lambda I) = 0"],
+                    },
+                ],
+            }
+        ],
+    )
+    cfg = ExportConfiguration(document_id=uuid.uuid4(), format="markdown")
+    md_out = convert_notes_to_markdown(prefixed_doc, cfg)
+    txt_out = convert_notes_to_txt(prefixed_doc, cfg)
+    assert "Definition — Definition:" not in md_out
+    assert "Derivation: Derivation:" not in md_out
+    assert "> **Definition — Eigenvalue**" in md_out
+    assert "**Derivation: Characteristic Equation**" in md_out
+    assert "[DEFINITION] Definition:" not in txt_out
+    assert "[DERIVATION] Derivation:" not in txt_out
+    assert "[DEFINITION] Eigenvalue:" in txt_out
+    assert "[DERIVATION] Characteristic Equation:" in txt_out
+
+
+def test_handwritten_preview_reports_true_multipage_count(db_session: Session, tmp_path) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.config import Settings
+    from app.services.export_service import ExportService
+
+    user = User(name="Preview User", email="preview_hw@example.com", hashed_password="x")
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    multi_doc = _sample_notes_document(playlist=True)
+    # Expand content + formula sheet so handwritten output spans multiple pages
+    multi_doc = multi_doc.model_copy(
+        update={
+            "learning_objectives": ["Understand basis", "Compute eigenvectors"],
+            "sections": [
+                sec.model_copy(
+                    update={
+                        "summary": "Detailed handwritten explanation. " * 25,
+                    }
+                )
+                for sec in multi_doc.sections
+            ],
+        }
+    )
+    row = NotesDocument(
+        user_id=user.id,
+        title="Multipage HW Preview Doc",
+        generation_mode="detailed",
+        language="en",
+        status="completed",
+        document_content=multi_doc.model_dump(mode="json"),
+        version=1,
+    )
+    db_session.add(row)
+    db_session.commit()
+    db_session.refresh(row)
+
+    SessionLocal = sessionmaker(bind=db_session.get_bind())
+    svc = ExportService(
+        db_session,
+        session_factory=SessionLocal,
+        settings=Settings(EXPORTS_STORAGE_DIR=str(tmp_path)),
+    )
+    preview = svc.generate_preview(
+        user_id=user.id,
+        config=ExportConfiguration(document_id=row.id, format="handwritten_pdf"),
+    )
+    assert preview.page_count >= 2
+    assert preview.preview_base64 is not None

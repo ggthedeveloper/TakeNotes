@@ -25,6 +25,16 @@ def _format_refs(block: ContentBlock, include_refs: bool) -> str:
     return f" [{_fmt_ts(r.start_time)}-{_fmt_ts(r.end_time)}]"
 
 
+def _strip_label_prefix(title: str | None, label: str, fallback: str) -> str:
+    raw = (title or "").strip()
+    if not raw:
+        return fallback
+    cleaned = re.sub(rf"^{re.escape(label)}\s*[:\-—]\s*", "", raw, flags=re.IGNORECASE).strip()
+    if cleaned.lower() == label.lower():
+        return fallback
+    return cleaned or fallback
+
+
 def build_diagram_svg(diagram: DiagramSpec) -> str:
     """Build a valid scalable vector <svg> illustration from a DiagramSpec."""
     nodes, edges = _parse_mermaid_graph(diagram.mermaid_code)
@@ -42,7 +52,8 @@ def build_diagram_svg(diagram: DiagramSpec) -> str:
     pad_x = 24
     pad_y = 48
 
-    svg_w = pad_x * 2 + cols * box_w + max(0, cols - 1) * gap_x
+    base_w = pad_x * 2 + cols * box_w + max(0, cols - 1) * gap_x
+    svg_w = max(base_w, min(680, len(diagram.title) * 9 + pad_x * 2))
     svg_h = pad_y + rows * box_h + max(0, rows - 1) * gap_y + 28
 
     positions: dict[str, tuple[int, int]] = {}
@@ -195,19 +206,22 @@ def convert_notes_to_txt(
             heading = blk.title or blk.text
             lines.extend([f"{indent}{heading}{ref}", f"{indent}{'-' * len(heading)}"])
         elif blk.block_type == "definition":
-            lines.append(f"{indent}[DEFINITION] {blk.title or 'Term'}{ref}: {blk.text}")
+            def_title = _strip_label_prefix(blk.title, "Definition", "Term")
+            lines.append(f"{indent}[DEFINITION] {def_title}{ref}: {blk.text}")
         elif blk.block_type == "equation":
             lines.append(f"{indent}[EQUATION] {blk.title or 'Formula'}{ref}:")
             lines.append(f"{indent}  {blk.latex or blk.text}")
             for var, desc in blk.variables.items():
                 lines.append(f"{indent}    - {var}: {desc}")
         elif blk.block_type == "derivation":
-            lines.append(f"{indent}[DERIVATION] {blk.title or 'Derivation'}{ref}:")
+            deriv_title = _strip_label_prefix(blk.title, "Derivation", "Derivation")
+            lines.append(f"{indent}[DERIVATION] {deriv_title}{ref}:")
             for idx, step in enumerate(blk.steps, start=1):
                 lines.append(f"{indent}  {idx}) {step}")
         elif blk.block_type == "solved_problem" and blk.solved_problem is not None:
             sp = blk.solved_problem
-            lines.append(f"{indent}[SOLVED PROBLEM] {blk.title or 'Example'}{ref}:")
+            prob_title = _strip_label_prefix(blk.title, "Solved Problem", "Example")
+            lines.append(f"{indent}[SOLVED PROBLEM] {prob_title}{ref}:")
             lines.append(f"{indent}  Problem: {sp.problem_statement}")
             for idx, step in enumerate(sp.steps, start=1):
                 lines.append(f"{indent}  Step {idx}: {step}")
@@ -318,7 +332,8 @@ def convert_notes_to_markdown(
         if blk.block_type == "heading":
             lines.extend([f"#### {blk.title or blk.text}{ref}", ""])
         elif blk.block_type == "definition":
-            lines.extend([f"> **Definition — {blk.title or 'Term'}**{ref}: {blk.text}", ""])
+            def_title = _strip_label_prefix(blk.title, "Definition", "Term")
+            lines.extend([f"> **Definition — {def_title}**{ref}: {blk.text}", ""])
         elif blk.block_type == "equation":
             if blk.title:
                 lines.append(f"**{blk.title}**{ref}")
@@ -328,16 +343,18 @@ def convert_notes_to_markdown(
                     lines.append(f"- `{var}`: {desc}")
                 lines.append("")
         elif blk.block_type == "derivation":
-            lines.append(f"**Derivation: {blk.title or 'Steps'}**{ref}")
+            deriv_title = _strip_label_prefix(blk.title, "Derivation", "Steps")
+            lines.append(f"**Derivation: {deriv_title}**{ref}")
             lines.append("")
             for idx, st in enumerate(blk.steps, start=1):
                 lines.append(f"{idx}. `{st}`")
             lines.append("")
         elif blk.block_type == "solved_problem" and blk.solved_problem is not None:
             sp = blk.solved_problem
+            prob_title = _strip_label_prefix(blk.title, "Solved Problem", "Worked Example")
             lines.extend(
                 [
-                    f"#### Solved Problem: {blk.title or 'Worked Example'}{ref}",
+                    f"#### Solved Problem: {prob_title}{ref}",
                     "",
                     sp.problem_statement,
                     "",
