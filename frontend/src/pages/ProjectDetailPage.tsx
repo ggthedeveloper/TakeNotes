@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -20,25 +21,43 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Spinner } from '@/components/ui/Spinner';
 import { useDemoWorkspaceQuery, useResetDemoMutation } from '@/hooks/useDemo';
 import { useSourcesQuery } from '@/hooks/useIngestion';
-import { useDeleteProjectMutation, useProjectDetailQuery } from '@/hooks/useProjects';
+import { projectKeys, useDeleteProjectMutation, useProjectDetailQuery } from '@/hooks/useProjects';
 import { ApiClientError } from '@/services/apiClient';
 import { formatDate, formatRelativeLabel } from '@/utils/formatters';
 
 export function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
-  const detailQuery = useProjectDetailQuery(projectId);
-  const sourcesQuery = useSourcesQuery(projectId);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteMutation = useDeleteProjectMutation();
+  const isDeletingProject = deleteMutation.isPending || deleteMutation.isSuccess;
+  const detailQuery = useProjectDetailQuery(projectId, !isDeletingProject);
+  const sourcesQuery = useSourcesQuery(projectId, !isDeletingProject && detailQuery.isSuccess);
   const demoQuery = useDemoWorkspaceQuery();
   const resetDemoMutation = useResetDemoMutation();
-  const deleteMutation = useDeleteProjectMutation();
 
   const handleDelete = async () => {
     if (!projectId) return;
-    await deleteMutation.mutateAsync(projectId);
-    navigate('/dashboard', { replace: true });
+    setDeleteError(null);
+    try {
+      await deleteMutation.mutateAsync(projectId);
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'list'] });
+        navigate('/dashboard', { replace: true });
+        return;
+      }
+      setConfirmDelete(false);
+      setDeleteError(
+        err instanceof ApiClientError ? err.message : 'Unable to delete this project right now.',
+      );
+    }
   };
 
   const handleResetDemo = async () => {
@@ -50,6 +69,13 @@ export function ProjectDetailPage() {
     }
   };
 
+  const errorStatus = detailQuery.error instanceof ApiClientError ? detailQuery.error.status : null;
+  const errorTitle =
+    errorStatus === 403
+      ? 'Access Denied'
+      : errorStatus === 404
+        ? 'Project Not Found'
+        : 'Could not open project';
   const errorMessage =
     detailQuery.error instanceof ApiClientError
       ? detailQuery.error.message
@@ -79,8 +105,14 @@ export function ProjectDetailPage() {
         )}
 
         {errorMessage && (
-          <Alert variant="error" title="Could not open project">
+          <Alert variant="error" title={errorTitle}>
             {errorMessage}
+          </Alert>
+        )}
+
+        {deleteError && (
+          <Alert variant="error" title="Could not delete project">
+            {deleteError}
           </Alert>
         )}
 
@@ -138,15 +170,30 @@ export function ProjectDetailPage() {
                         </Button>
                       </div>
                     )}
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      leftIcon={<Trash2 className="h-4 w-4" />}
-                      isLoading={deleteMutation.isPending}
-                      onClick={handleDelete}
-                    >
-                      Delete Project
-                    </Button>
+                    {!confirmDelete ? (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        leftIcon={<Trash2 className="h-4 w-4" />}
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        Delete Project
+                      </Button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          isLoading={deleteMutation.isPending}
+                          onClick={handleDelete}
+                        >
+                          Confirm Delete
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </CardHeader>

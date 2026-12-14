@@ -21,18 +21,19 @@ export const ingestionKeys = {
   jobs: (sourceId?: string) => ['jobs', 'list', sourceId ?? 'all'] as const,
 };
 
-export function useSourcesQuery(projectId?: string) {
+export function useSourcesQuery(projectId?: string, enabled = true) {
   return useQuery({
     queryKey: ingestionKeys.sourceList(projectId),
     queryFn: () => ingestionService.listSources(projectId, 20, 0),
+    enabled,
   });
 }
 
-export function useSourceDetailQuery(sourceId: string | undefined) {
+export function useSourceDetailQuery(sourceId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ingestionKeys.sourceDetail(sourceId ?? ''),
     queryFn: () => ingestionService.getSource(sourceId!),
-    enabled: Boolean(sourceId),
+    enabled: Boolean(sourceId) && enabled,
     refetchInterval: (query) => {
       const lectures = query.state.data?.lectures ?? [];
       const hasActive = lectures.some((lec) => ACTIVE_STATUSES.has(lec.processing_status));
@@ -41,11 +42,11 @@ export function useSourceDetailQuery(sourceId: string | undefined) {
   });
 }
 
-export function useJobsQuery(sourceId?: string) {
+export function useJobsQuery(sourceId?: string, enabled = true) {
   return useQuery({
     queryKey: ingestionKeys.jobs(sourceId),
     queryFn: () => ingestionService.listJobs(sourceId, 50, 0),
-    enabled: Boolean(sourceId),
+    enabled: Boolean(sourceId) && enabled,
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? [];
       const hasActive = items.some((job) => ACTIVE_STATUSES.has(job.status));
@@ -119,8 +120,11 @@ export function useDeleteSourceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (sourceId: string) => ingestionService.deleteSource(sourceId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ingestionKeys.sources });
+    onSuccess: (_data, sourceId) => {
+      queryClient.removeQueries({ queryKey: ingestionKeys.sourceDetail(sourceId) });
+      queryClient.removeQueries({ queryKey: ingestionKeys.jobs(sourceId) });
+      queryClient.invalidateQueries({ queryKey: ['sources', 'list'] });
+      queryClient.invalidateQueries({ queryKey: ['projects', 'list'] });
     },
   });
 }

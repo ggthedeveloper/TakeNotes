@@ -133,7 +133,10 @@ export function useDeleteProfileMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (profileId: string) => handwritingService.deleteProfile(profileId),
-    onSuccess: () => {
+    onSuccess: (_data, profileId) => {
+      qc.removeQueries({ queryKey: handwritingKeys.profile(profileId) });
+      qc.removeQueries({ queryKey: handwritingKeys.glyphs(profileId) });
+      qc.removeQueries({ queryKey: handwritingKeys.versions(profileId) });
       void qc.invalidateQueries({ queryKey: handwritingKeys.profiles });
     },
   });

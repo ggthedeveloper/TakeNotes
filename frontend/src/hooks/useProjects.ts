@@ -15,11 +15,11 @@ export function useProjectsQuery(limit = 20, offset = 0) {
   });
 }
 
-export function useProjectDetailQuery(projectId: string | undefined) {
+export function useProjectDetailQuery(projectId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: projectKeys.detail(projectId ?? ''),
     queryFn: () => projectService.getById(projectId!),
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId) && enabled,
   });
 }
 
@@ -39,8 +39,9 @@ export function useDeleteProjectMutation() {
 
   return useMutation({
     mutationFn: (projectId: string) => projectService.remove(projectId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: projectKeys.all });
+    onSuccess: (_data, projectId) => {
+      queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) });
+      queryClient.invalidateQueries({ queryKey: ['projects', 'list'] });
     },
   });
 }

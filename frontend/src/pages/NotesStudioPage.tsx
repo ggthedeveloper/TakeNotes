@@ -36,8 +36,8 @@ import { formatDate } from '@/utils/formatters';
 export function NotesStudioPage() {
   const { documentId = '' } = useParams<{ documentId: string }>();
   const docQuery = useNotesDocumentQuery(documentId);
-  const versionsQuery = useNotesVersionsQuery(documentId);
-  const coverageQuery = useNotesCoverageQuery(documentId);
+  const versionsQuery = useNotesVersionsQuery(documentId, docQuery.isSuccess);
+  const coverageQuery = useNotesCoverageQuery(documentId, docQuery.isSuccess);
   const updateMutation = useUpdateNotesMutation(documentId);
   const regenerateMutation = useRegenerateNotesMutation(documentId);
   const restoreMutation = useRestoreNotesVersionMutation(documentId);
@@ -101,13 +101,29 @@ export function NotesStudioPage() {
   }
 
   if (docQuery.isError || !doc) {
+    const errStatus = docQuery.error instanceof ApiClientError ? docQuery.error.status : null;
+    const errTitle =
+      errStatus === 403
+        ? 'Access Denied'
+        : errStatus === 404
+          ? 'Notes Document Not Found'
+          : 'Unable to load notes document';
     return (
       <AppShell>
-        <Alert variant="error" title="Unable to load notes document">
-          {docQuery.error instanceof ApiClientError
-            ? docQuery.error.message
-            : 'The requested notes document could not be found.'}
-        </Alert>
+        <div className="mx-auto max-w-3xl space-y-4">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-300"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to Dashboard
+          </Link>
+          <Alert variant="error" title={errTitle}>
+            {docQuery.error instanceof ApiClientError
+              ? docQuery.error.message
+              : 'The requested notes document could not be found.'}
+          </Alert>
+        </div>
       </AppShell>
     );
   }

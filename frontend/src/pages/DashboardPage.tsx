@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   ArrowRight,
@@ -23,7 +24,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { CreateProjectModal } from '@/features/projects/CreateProjectModal';
 import { useUpdateOnboardingMutation } from '@/hooks/useAuth';
 import { useInitializeDemoMutation, useResetDemoMutation } from '@/hooks/useDemo';
-import { useDeleteProjectMutation, useProjectsQuery } from '@/hooks/useProjects';
+import { projectKeys, useDeleteProjectMutation, useProjectsQuery } from '@/hooks/useProjects';
 import { useProvidersQuery } from '@/hooks/useSystem';
 import { ApiClientError } from '@/services/apiClient';
 import { useAuthStore } from '@/stores/authStore';
@@ -33,7 +34,10 @@ export function DashboardPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmResetDemo, setConfirmResetDemo] = useState(false);
   const [demoFeedback, setDemoFeedback] = useState<string | null>(null);
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const projectsQuery = useProjectsQuery(20, 0);
   const providersQuery = useProvidersQuery();
@@ -41,6 +45,26 @@ export function DashboardPage() {
   const initDemo = useInitializeDemoMutation();
   const resetDemo = useResetDemoMutation();
   const updateOnboarding = useUpdateOnboardingMutation();
+
+  const handleDeleteProject = async (projectId: string) => {
+    if (deletingProjectId) return;
+    setDeleteError(null);
+    setDeletingProjectId(projectId);
+    try {
+      await deleteMutation.mutateAsync(projectId);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'list'] });
+        return;
+      }
+      setDeleteError(
+        err instanceof ApiClientError ? err.message : 'Unable to delete project right now.',
+      );
+    } finally {
+      setDeletingProjectId(null);
+    }
+  };
 
   const projects = projectsQuery.data?.items ?? [];
   const totalProjects = projectsQuery.data?.total ?? 0;
@@ -299,6 +323,12 @@ export function DashboardPage() {
               </Alert>
             )}
 
+            {deleteError && (
+              <Alert variant="error" title="Could not delete project" className="mb-4">
+                {deleteError}
+              </Alert>
+            )}
+
             {!projectsQuery.isLoading && !projectsError && projects.length === 0 && (
               <EmptyState
                 icon={<FolderKanban className="h-6 w-6" />}
@@ -364,8 +394,9 @@ export function DashboardPage() {
                         variant="ghost"
                         size="sm"
                         aria-label={`Delete ${project.title}`}
-                        disabled={deleteMutation.isPending}
-                        onClick={() => deleteMutation.mutate(project.id)}
+                        isLoading={deletingProjectId === project.id}
+                        disabled={deletingProjectId !== null}
+                        onClick={() => void handleDeleteProject(project.id)}
                       >
                         <Trash2 className="h-4 w-4 text-rose-500" aria-hidden="true" />
                       </Button>

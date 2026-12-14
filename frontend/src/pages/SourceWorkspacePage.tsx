@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -25,6 +26,7 @@ import { LectureUploadModal } from '@/features/ingestion/LectureUploadModal';
 import { TranscriptViewer } from '@/features/ingestion/TranscriptViewer';
 import { NotesGenerationPanel } from '@/features/notes/NotesGenerationPanel';
 import {
+  ingestionKeys,
   useDeleteSourceMutation,
   useJobsQuery,
   useRequestTranscriptMutation,
@@ -62,13 +64,16 @@ export function SourceWorkspacePage() {
   const [activeAnalysisLecture, setActiveAnalysisLecture] = useState<Lecture | null>(null);
   const [highlightedSegmentIds, setHighlightedSegmentIds] = useState<string[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const sourceQuery = useSourceDetailQuery(sourceId);
-  const jobsQuery = useJobsQuery(sourceId);
+  const queryClient = useQueryClient();
+  const deleteSource = useDeleteSourceMutation();
+  const isDeletingSource = deleteSource.isPending || deleteSource.isSuccess;
+  const sourceQuery = useSourceDetailQuery(sourceId, !isDeletingSource);
+  const jobsQuery = useJobsQuery(sourceId, !isDeletingSource && sourceQuery.isSuccess);
   const updateSelection = useUpdateSelectionMutation(sourceId);
   const requestTranscript = useRequestTranscriptMutation(sourceId);
   const retryJob = useRetryJobMutation(sourceId);
-  const deleteSource = useDeleteSourceMutation();
 
   const source = sourceQuery.data;
   const jobs = jobsQuery.data?.items ?? [];
@@ -121,8 +126,22 @@ export function SourceWorkspacePage() {
   };
 
   const handleDeleteSource = async () => {
-    await deleteSource.mutateAsync(sourceId);
-    navigate('/create', { replace: true });
+    setActionError(null);
+    try {
+      await deleteSource.mutateAsync(sourceId);
+      navigate('/create', { replace: true });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        queryClient.removeQueries({ queryKey: ingestionKeys.sourceDetail(sourceId) });
+        queryClient.invalidateQueries({ queryKey: ['sources', 'list'] });
+        navigate('/create', { replace: true });
+        return;
+      }
+      setConfirmDelete(false);
+      setActionError(
+        err instanceof ApiClientError ? err.message : 'Unable to delete this source right now.',
+      );
+    }
   };
 
   if (sourceQuery.isLoading) {
@@ -136,6 +155,13 @@ export function SourceWorkspacePage() {
   }
 
   if (sourceQuery.error || !source) {
+    const errStatus = sourceQuery.error instanceof ApiClientError ? sourceQuery.error.status : null;
+    const errTitle =
+      errStatus === 403
+        ? 'Access Denied'
+        : errStatus === 404
+          ? 'Source Not Found'
+          : 'Unable to load lecture source';
     const msg =
       sourceQuery.error instanceof ApiClientError
         ? sourceQuery.error.message
@@ -149,7 +175,9 @@ export function SourceWorkspacePage() {
           >
             <ArrowLeft className="h-4 w-4" /> Back to Ingestion
           </Link>
-          <Alert variant="error">{msg}</Alert>
+          <Alert variant="error" title={errTitle}>
+            {msg}
+          </Alert>
         </div>
       </AppShell>
     );
@@ -165,15 +193,30 @@ export function SourceWorkspacePage() {
           >
             <ArrowLeft className="h-4 w-4" /> Back to Source Ingestion
           </Link>
-          <Button
-            variant="danger"
-            size="sm"
-            leftIcon={<Trash2 className="h-4 w-4" />}
-            isLoading={deleteSource.isPending}
-            onClick={handleDeleteSource}
-          >
-            Delete Source
-          </Button>
+          {!confirmDelete ? (
+            <Button
+              variant="danger"
+              size="sm"
+              leftIcon={<Trash2 className="h-4 w-4" />}
+              onClick={() => setConfirmDelete(true)}
+            >
+              Delete Source
+            </Button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="danger"
+                size="sm"
+                isLoading={deleteSource.isPending}
+                onClick={handleDeleteSource}
+              >
+                Confirm Delete
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Source Header */}

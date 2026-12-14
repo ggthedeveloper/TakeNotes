@@ -51,6 +51,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (response.status === 204) {
+    await response.body?.cancel().catch(() => {});
     return undefined as T;
   }
 

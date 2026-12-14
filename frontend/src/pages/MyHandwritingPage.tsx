@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -17,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import {
+  handwritingKeys,
   useAuthImageUrl,
   useCreateProfileMutation,
   useDeleteProfileMutation,
@@ -129,6 +131,7 @@ function GlyphReviewCard({
 }
 
 export function MyHandwritingPage() {
+  const queryClient = useQueryClient();
   const fontsQuery = useReadyMadeFontsQuery();
   const profilesQuery = useHandwritingProfilesQuery();
   const createProfile = useCreateProfileMutation();
@@ -137,6 +140,8 @@ export function MyHandwritingPage() {
   const [newName, setNewName] = useState('');
   const [newLang, setNewLang] = useState<HandwritingLanguage>('en');
   const [selectedProfileId, setSelectedProfileId] = useState<string>('');
+  const [confirmDeleteProfileId, setConfirmDeleteProfileId] = useState<string | null>(null);
+  const [deletingProfileId, setDeletingProfileId] = useState<string | null>(null);
   const [sampleFiles, setSampleFiles] = useState<File[]>([]);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [previewSampleText, setPreviewSampleText] = useState(
@@ -389,14 +394,64 @@ export function MyHandwritingPage() {
                       >
                         Open Studio
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Delete profile ${prof.profile_name}`}
-                        onClick={() => void deleteProfile.mutateAsync(prof.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-rose-500" />
-                      </Button>
+                      {confirmDeleteProfileId === prof.id ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            isLoading={deletingProfileId === prof.id}
+                            disabled={deletingProfileId !== null}
+                            onClick={async () => {
+                              setErrorMsg(null);
+                              setDeletingProfileId(prof.id);
+                              try {
+                                await deleteProfile.mutateAsync(prof.id);
+                                if (selectedProfileId === prof.id) {
+                                  setSelectedProfileId('');
+                                }
+                              } catch (err) {
+                                if (err instanceof ApiClientError && err.status === 404) {
+                                  queryClient.invalidateQueries({
+                                    queryKey: handwritingKeys.profiles,
+                                  });
+                                  if (selectedProfileId === prof.id) {
+                                    setSelectedProfileId('');
+                                  }
+                                } else {
+                                  setErrorMsg(
+                                    err instanceof ApiClientError
+                                      ? err.message
+                                      : 'Unable to delete handwriting profile.',
+                                  );
+                                }
+                              } finally {
+                                setDeletingProfileId(null);
+                                setConfirmDeleteProfileId(null);
+                              }
+                            }}
+                          >
+                            Confirm
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={deletingProfileId === prof.id}
+                            onClick={() => setConfirmDeleteProfileId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Delete profile ${prof.profile_name}`}
+                          disabled={deletingProfileId !== null}
+                          onClick={() => setConfirmDeleteProfileId(prof.id)}
+                        >
+                          <Trash2 className="h-4 w-4 text-rose-500" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}

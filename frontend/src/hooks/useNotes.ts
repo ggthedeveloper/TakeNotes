@@ -65,19 +65,19 @@ export function useNotesJobQuery(jobId: string | null) {
   });
 }
 
-export function useNotesVersionsQuery(documentId: string | undefined) {
+export function useNotesVersionsQuery(documentId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: notesKeys.versions(documentId ?? ''),
     queryFn: () => notesService.listVersions(documentId!),
-    enabled: Boolean(documentId),
+    enabled: Boolean(documentId) && enabled,
   });
 }
 
-export function useNotesCoverageQuery(documentId: string | undefined) {
+export function useNotesCoverageQuery(documentId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: notesKeys.coverage(documentId ?? ''),
     queryFn: () => notesService.getCoverage(documentId!),
-    enabled: Boolean(documentId),
+    enabled: Boolean(documentId) && enabled,
   });
 }
 

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Download,
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import {
+  exportKeys,
   useAllNotesForStudio,
   useCleanupExportsMutation,
   useCreateExportMutation,
@@ -129,6 +131,7 @@ export function DocumentStudioPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDocParam = searchParams.get('documentId') ?? '';
 
+  const queryClient = useQueryClient();
   const notesQuery = useAllNotesForStudio();
   const fontsQuery = useReadyMadeFontsQuery();
   const profilesQuery = useHandwritingProfilesQuery();
@@ -137,11 +140,18 @@ export function DocumentStudioPage() {
     () => notesQuery.data?.items ?? [],
     [notesQuery.data?.items],
   );
+  const requestedDocUnavailable = useMemo(
+    () =>
+      Boolean(initialDocParam) &&
+      !notesQuery.isLoading &&
+      !notesList.some((n) => n.id === initialDocParam),
+    [initialDocParam, notesList, notesQuery.isLoading],
+  );
   const selectedDocId = useMemo(() => {
     if (initialDocParam && notesList.some((n) => n.id === initialDocParam)) {
       return initialDocParam;
     }
-    return notesList[0]?.id ?? initialDocParam;
+    return notesList[0]?.id ?? '';
   }, [initialDocParam, notesList]);
 
   const activeDoc = useMemo(
@@ -155,6 +165,7 @@ export function DocumentStudioPage() {
   const [preview, setPreview] = useState<ExportPreviewResponse | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deletingExportId, setDeletingExportId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedDocId) return;
@@ -243,11 +254,20 @@ export function DocumentStudioPage() {
   };
 
   const handleDelete = async (exportId: string) => {
+    if (deletingExportId) return;
     setActionError(null);
+    setDeletingExportId(exportId);
     try {
       await deleteExportMutation.mutateAsync(exportId);
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        queryClient.invalidateQueries({ queryKey: exportKeys.list(selectedDocId || undefined) });
+        queryClient.invalidateQueries({ queryKey: exportKeys.list(undefined) });
+        return;
+      }
       setActionError(err instanceof ApiClientError ? err.message : 'Failed to delete export.');
+    } finally {
+      setDeletingExportId(null);
     }
   };
 
@@ -311,6 +331,12 @@ export function DocumentStudioPage() {
         {actionError && (
           <Alert variant="error" title="Export Studio Notice">
             {actionError}
+          </Alert>
+        )}
+
+        {requestedDocUnavailable && (
+          <Alert variant="warning" title="Requested Notes Document Unavailable">
+            The requested notes document could not be loaded or belongs to another account.
           </Alert>
         )}
 
@@ -918,8 +944,10 @@ export function DocumentStudioPage() {
                               <Button
                                 size="sm"
                                 variant="ghost"
+                                isLoading={deletingExportId === exp.id}
+                                disabled={deletingExportId !== null}
                                 leftIcon={<Trash2 className="h-3.5 w-3.5 text-rose-500" />}
-                                onClick={() => handleDelete(exp.id)}
+                                onClick={() => void handleDelete(exp.id)}
                                 aria-label={`Delete export ${exp.file_name ?? exp.id}`}
                               >
                                 Delete
