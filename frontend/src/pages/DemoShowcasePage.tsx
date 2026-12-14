@@ -482,7 +482,7 @@ export function DemoShowcasePage() {
                   {/* Stepper Pills */}
                   <nav
                     aria-label="Walkthrough Steps"
-                    className="grid grid-cols-3 gap-1.5 sm:grid-cols-9"
+                    className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-9"
                   >
                     {WALKTHROUGH_STEPS.map((s) => {
                       const active = s.step === wtState.step;
@@ -493,7 +493,7 @@ export function DemoShowcasePage() {
                           type="button"
                           onClick={() => goToStep(s.step)}
                           aria-current={active ? 'step' : undefined}
-                          className={`rounded-lg border px-2 py-1.5 text-left text-[11px] font-medium transition ${
+                          className={`truncate rounded-lg border px-2 py-1.5 text-left text-[11px] font-medium transition ${
                             active
                               ? 'border-indigo-600 bg-indigo-50 text-indigo-800 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200'
                               : done

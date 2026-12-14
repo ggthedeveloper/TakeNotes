@@ -582,6 +582,9 @@ describe('Phase 8.4 Interactive Demo & Product Showcase UI', () => {
     ).toBeGreaterThanOrEqual(1);
     expect((await screen.findAllByText(/sample style/i)).length).toBeGreaterThanOrEqual(1);
 
+    const navClasses = screen.getByRole('navigation', { name: /walkthrough steps/i }).className;
+    expect(navClasses).toContain('sm:grid-cols-3');
+    expect(navClasses).toContain('xl:grid-cols-9');
     // Step 7 -> Step 8 (Export Showcase & real download)
     await user.click(screen.getByRole('button', { name: /next step/i }));
     expect(await screen.findByText(/document studio overview/i)).toBeInTheDocument();
