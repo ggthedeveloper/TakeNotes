@@ -1,8 +1,10 @@
 # TakeNotes
 
-TakeNotes is a local-first full-stack academic study workspace built with **FastAPI**, **React 19**, **TypeScript**, and **SQLite**. It turns lecture videos, transcripts, and PDF documents into structured study notes, searchable course knowledge bases, spaced-repetition flashcards, quizzes, customizable handwritten pages, and multi-format study exports.
+**Turn Every Lecture Into Better Notes.**
 
-The application runs locally out of the box using SQLite (WAL mode) and deterministic offline adapters with no external API keys or cloud infrastructure required. Optional external AI providers can be connected later with credentials isolated in **macOS Keychain**.
+TakeNotes is a local-first full-stack academic workspace built with **FastAPI**, **React 19**, **TypeScript**, and **SQLite**. It converts lecture videos, transcripts, and academic PDFs into structured study notes, a searchable cross-course RAG knowledge library, spaced-repetition flashcards, quizzes, customizable handwritten notebook pages, and multi-format study exports.
+
+By default, TakeNotes runs offline on SQLite (WAL mode) with deterministic local adapters at zero API cost. Optional external AI providers can be connected later with credentials isolated in **macOS Keychain**.
 
 ## Table of Contents
 
@@ -11,13 +13,17 @@ The application runs locally out of the box using SQLite (WAL mode) and determin
 - [Application Screenshots](#application-screenshots)
 - [Architecture Overview](#architecture-overview)
 - [Local Hybrid RAG Pipeline](#local-hybrid-rag-pipeline)
+- [Project Structure](#project-structure)
+- [API Overview](#api-overview)
 - [Technology Stack](#technology-stack)
 - [Prerequisites & Installation](#prerequisites--installation)
+- [Environment Configuration](#environment-configuration)
 - [Running Locally](#running-locally)
 - [Main Workflows](#main-workflows)
 - [Testing & Verification](#testing--verification)
 - [Security & Privacy](#security--privacy)
 - [Current Limitations](#current-limitations)
+- [Author](#author)
 - [License](#license)
 
 ## Problem Statement
@@ -82,6 +88,44 @@ TakeNotes implements an end-to-end, local-first Retrieval-Augmented Generation (
 3. **Context Assembly & Sufficiency Gate:** `ContextAssemblyService` enforces token budgets and per-source chunk caps. Before answering, `evaluate_evidence_sufficiency()` checks substantive non-stopword token overlap and requested target terms; when evidence is missing or off-topic, both single-turn (`/api/v1/rag/ask`) and multi-turn (`/api/v1/rag/conversations`) endpoints abstain (`insufficient_evidence=true`) with zero citations instead of fabricating claims.
 4. **Citation-Grounded Synthesis & Conversation Memory:** `RAGAnswerGenerator` maps `[E#]` citations back to exact source chunks and timestamps/pages, while `RAGConversationService` maintains bounded conversation history and follow-up resolution (`conversation_context.py`).
 
+## Project Structure
+
+```text
+TakeNotes/
+├── backend/
+│   ├── alembic/                  # Database migrations and target resolution
+│   ├── app/
+│   │   ├── api/v1/endpoints/     # FastAPI routers (auth, sources, rag, study, revision, insights, backups)
+│   │   ├── core/                 # Settings, security (Argon2id/JWT), exceptions, log redaction
+│   │   ├── db/models/            # SQLAlchemy ORM models and WAL session configuration
+│   │   ├── exports/              # PDF, handwritten PDF, PNG, HTML, MD, TXT, SVG exporters
+│   │   ├── handwriting/          # HarfBuzz shaping, glyph extraction, TTF font builder
+│   │   ├── providers/            # Mock, Gemini, OpenAI, Anthropic, OpenRouter, Ollama, Whisper, Keychain
+│   │   ├── rag/                  # Chunking, FTS5/NumPy retrieval, RRF, sufficiency gate, study generator
+│   │   ├── services/             # Application business logic and ownership guards
+│   │   └── transcripts/          # Subtitle parsers (.srt/.vtt/.txt) and PDF extractor (pypdfium2)
+│   └── tests/                    # Backend pytest suite
+├── frontend/
+│   └── src/
+│       ├── components/           # Layout shell, UI primitives, theme toggle, route guards
+│       ├── features/             # Analysis, demo walkthrough, handwriting, notes, settings
+│       ├── pages/                # Route views (Dashboard, Library, Study, Revision, Insights, Studio)
+│       ├── services/             # Typed API client and resource modules
+│       └── test/                 # Vitest + Testing Library suite
+├── docs/                         # Setup guides, architecture notes, screenshots, feature matrix
+└── start.sh                      # One-command local macOS launcher
+```
+
+## API Overview
+
+All backend routes are versioned under `/api/v1` and documented via Swagger UI at `http://127.0.0.1:8000/docs`:
+
+- **Health & Auth:** `/health`, `/auth/register`, `/auth/login`, `/auth/me`
+- **Courses & Sources:** `/projects`, `/sources`, `/sources/manual`, `/sources/manual/upload`, `/sources/{id}/analyze`
+- **Notes, Handwriting & Exports:** `/notes`, `/handwriting`, `/exports`, `/sources/{id}/exports`
+- **RAG & Learning:** `/rag/retrieve`, `/rag/ask`, `/rag/conversations`, `/study/*`, `/revision/*`, `/insights/*`
+- **System:** `/demo/*`, `/providers`, `/backups`, `/backups/verify`, `/backups/restore`
+
 ## Technology Stack
 
 - **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS 4, React Router 7, TanStack React Query 5, Zustand 5, React Hook Form, Zod, KaTeX (bundled locally), Lucide React.
@@ -117,10 +161,22 @@ Prerequisites:
    cd ..
    ```
 
-4. Optionally copy `.env.example` to `.env` (defaults to local SQLite, `REDIS_ENABLED=false`, and offline `mock` mode):
+4. Optionally copy `.env.example` to `.env`:
    ```bash
    cp .env.example .env
    ```
+
+## Environment Configuration
+
+The default `.env.example` requires zero external services:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./lecturenote_dev.db` | Local SQLite WAL database (PostgreSQL 16 supported via URL) |
+| `REDIS_ENABLED` | `false` | Uses in-process worker fallback when disabled |
+| `AI_DEFAULT_PROVIDER` | `mock` | Deterministic offline provider (`gemini`, `openai`, `anthropic`, `openrouter`, `ollama` optional) |
+| `RAG_EMBEDDING_PROVIDER` | `mock` | Deterministic local vectors (`local_onnx` optional) |
+| `YOUTUBE_API_KEY` | unset | Optional server-side key for YouTube Data API v3 metadata |
 
 ## Running Locally
 
@@ -176,6 +232,10 @@ npm test
 - **PDF extraction nuances:** Some multi-column academic PDFs may retain minor ligature or soft-hyphen artifacts, and source cards on `/create` display generic video-count labels for PDF sources.
 - **Diagram subset in Read Mode:** The declarative `<svg>` renderer supports Mermaid `flowchart` / `graph` syntax and falls back to formatted `<pre>` blocks for other chart types.
 - **Single-user local architecture:** Intended for local personal study rather than multi-tenant internet hosting without external database, object-storage, and TLS provisioning.
+
+## Author
+
+**Gaurav Gautam** — [GitHub (@ggthedeveloper)](https://github.com/ggthedeveloper)
 
 ## License
 
