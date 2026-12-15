@@ -68,6 +68,18 @@ backend/storage/
 
 # Internal Local-Only Audit Reports & Checklists
 PHASE_*.md
+RAG_*.md
+RC*.md
+RELEASE_*.md
+TAKENOTES_*.md
+SYSTEM_AUDIT_*.md
+AUD_*.md
+ALEMBIC_*.md
+BACKEND_*.md
+FRONTEND_*.md
+FINAL_*.md
+HANDWRITING_*.md
+EXPORT_*.md
 LOCAL_RELEASE_CHECKLIST.md
 GITHUB_PUBLISHING_REPORT_LOCAL.md
 docs/END_TO_END_TEST_REPORT.md
