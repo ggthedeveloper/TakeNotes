@@ -3,10 +3,14 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, get_ingestion_service
+from app.core.config import Settings, get_settings
 from app.db.models.user import User
 from app.middleware.rate_limit import enforce_ingestion_rate_limit
+from app.providers.registry import ProviderRegistry
+from app.rag.indexer import RAGIndexService, ensure_rag_fts_schema
 from app.schemas.common import PaginatedResponse
 from app.schemas.ingestion import (
     LectureSelectionUpdateRequest,
@@ -39,6 +43,28 @@ async def preview_source(
     )
 
 
+async def _auto_index_manual_source(
+    db: Session,
+    settings: Settings,
+    user_id: UUID,
+    source,
+) -> None:
+    try:
+        ensure_rag_fts_schema(db)
+        emb = ProviderRegistry(settings).get_embedding(settings.RAG_EMBEDDING_PROVIDER)
+        indexer = RAGIndexService()
+        for lec in source.lectures:
+            await indexer.index_lecture(
+                db,
+                user_id=user_id,
+                lecture_id=lec.id,
+                embedding_provider=emb,
+            )
+    except Exception:
+        # Manual ingestion must still succeed even if optional embedding provider is unavailable.
+        pass
+
+
 @router.post(
     "/manual",
     response_model=SourceDetailResponse,
@@ -46,12 +72,14 @@ async def preview_source(
     dependencies=[Depends(enforce_ingestion_rate_limit)],
     summary="Create an offline lecture source directly from manual transcript text",
 )
-def create_manual_source(
+async def create_manual_source(
     payload: ManualSourceCreateRequest,
     current_user: User = Depends(get_current_user),
     service: IngestionService = Depends(get_ingestion_service),
+    settings: Settings = Depends(get_settings),
 ) -> SourceDetailResponse:
     source = service.create_manual_source(user_id=current_user.id, payload=payload)
+    await _auto_index_manual_source(service.db, settings, current_user.id, source)
     return serialize_source_detail(source)
 
 
@@ -60,7 +88,7 @@ def create_manual_source(
     response_model=SourceDetailResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(enforce_ingestion_rate_limit)],
-    summary="Create an offline lecture source from an uploaded .srt, .vtt, or .txt transcript file",
+    summary="Create an offline source from an uploaded .pdf, .srt, .vtt, or .txt file",
 )
 async def create_manual_source_upload(
     title: str = Form(..., min_length=1, max_length=300),
@@ -72,7 +100,24 @@ async def create_manual_source_upload(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     service: IngestionService = Depends(get_ingestion_service),
+    settings: Settings = Depends(get_settings),
 ) -> SourceDetailResponse:
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    is_pdf_upload = (
+        transcript_format.strip().lower() == "pdf"
+        or (file.filename or "").strip().lower().endswith(".pdf")
+        or content_type in {"application/pdf", "application/x-pdf"}
+    )
+    if is_pdf_upload and content_type and content_type not in {
+        "application/pdf",
+        "application/x-pdf",
+        "application/octet-stream",
+    }:
+        from app.core.exceptions import BadRequestError
+
+        raise BadRequestError(
+            f"Unsupported MIME type '{content_type}' for PDF upload."
+        )
     raw_bytes = await file.read()
     source = service.create_manual_source_from_upload(
         user_id=current_user.id,
@@ -85,6 +130,7 @@ async def create_manual_source_upload(
         raw_bytes=raw_bytes,
         filename=file.filename,
     )
+    await _auto_index_manual_source(service.db, settings, current_user.id, source)
     return serialize_source_detail(source)
 
 

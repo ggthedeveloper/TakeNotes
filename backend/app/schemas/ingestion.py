@@ -103,6 +103,13 @@ class SourceSummaryResponse(BaseModel):
     channel_id: str | None
     thumbnail_url: str | None
     total_videos: int
+    file_sha256: str | None = None
+    document_filename: str | None = None
+    page_count: int | None = None
+    duplicate_status: str | None = None
+    duplicate_source_ids: list[UUID] = Field(default_factory=list)
+    near_duplicate_source_ids: list[UUID] = Field(default_factory=list)
+    ingestion_warnings: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

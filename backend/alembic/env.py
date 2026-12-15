@@ -5,17 +5,21 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from app.core.config import get_settings
+from app.db.alembic_target import resolve_alembic_database_url
 from app.db.base import Base
 from app.db.models import (  # noqa: F401
     AIProviderConfiguration,
     AnalysisChunk,
     DocumentExport,
+    EmbeddingRecord,
+    FlashcardReviewLog,
+    FlashcardReviewState,
     HandwritingGlyph,
     HandwritingJob,
     HandwritingProfile,
     HandwritingProfileVersion,
     HandwrittenRender,
+    KnowledgeChunk,
     Lecture,
     LectureAnalysis,
     NotesDocument,
@@ -24,7 +28,17 @@ from app.db.models import (  # noqa: F401
     PlaylistAnalysis,
     ProcessingJob,
     Project,
+    RAGConversation,
+    RAGConversationMessage,
+    RAGMessageCitation,
+    RetrievalIndex,
     Source,
+    StudyFlashcard,
+    StudyMaterial,
+    StudyPreference,
+    StudyQuizQuestion,
+    StudySession,
+    StudySessionResponse,
     Transcript,
     TranscriptSegment,
     User,
@@ -35,8 +49,16 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+try:
+    _x_args = context.get_x_argument(as_dictionary=True)
+except Exception:
+    _x_args = {}
+
+_resolved_url = resolve_alembic_database_url(
+    config.get_main_option("sqlalchemy.url"),
+    x_args=_x_args,
+)
+config.set_main_option("sqlalchemy.url", _resolved_url)
 
 target_metadata = Base.metadata
 

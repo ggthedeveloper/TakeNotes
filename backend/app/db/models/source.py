@@ -27,6 +27,7 @@ class Source(TimestampMixin, Base):
         Index("ix_sources_user_id_created_at", "user_id", "created_at"),
         Index("ix_sources_user_video", "user_id", "youtube_video_id"),
         Index("ix_sources_user_playlist", "user_id", "youtube_playlist_id"),
+        Index("ix_sources_user_file_sha256", "user_id", "file_sha256"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -57,6 +58,9 @@ class Source(TimestampMixin, Base):
     channel_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     thumbnail_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     total_videos: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    file_sha256: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    document_filename: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="sources")
     project: Mapped[Project | None] = relationship(back_populates="sources")

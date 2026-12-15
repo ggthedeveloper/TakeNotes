@@ -85,6 +85,9 @@ class SourceRepository:
         total_videos: int,
         videos: list[YouTubeVideoMetadata],
         selected_video_ids: set[str] | None,
+        file_sha256: str | None = None,
+        document_filename: str | None = None,
+        page_count: int | None = None,
     ) -> Source:
         source = Source(
             user_id=user_id,
@@ -100,6 +103,9 @@ class SourceRepository:
             channel_id=channel_id,
             thumbnail_url=thumbnail_url,
             total_videos=total_videos,
+            file_sha256=file_sha256,
+            document_filename=document_filename[:300] if document_filename else None,
+            page_count=page_count,
         )
         self.db.add(source)
         self.db.flush()

@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import (
@@ -40,6 +41,10 @@ from app.schemas.project import ProjectCreateRequest
 from app.services.project_service import ProjectService
 from app.transcripts.contracts import TranscriptSegmentContract
 from app.transcripts.interfaces import BaseTranscriptSource
+from app.transcripts.pdf_extractor import (
+    compute_text_shingle_similarity,
+    extract_pdf_document,
+)
 from app.transcripts.subtitle_parser import (
     format_transcript_srt,
     format_transcript_txt,
@@ -97,6 +102,13 @@ def serialize_source_detail(source: Source) -> SourceDetailResponse:
         channel_id=source.channel_id,
         thumbnail_url=source.thumbnail_url,
         total_videos=source.total_videos,
+        file_sha256=source.file_sha256,
+        document_filename=source.document_filename,
+        page_count=source.page_count,
+        duplicate_status=getattr(source, "_duplicate_status", None),
+        duplicate_source_ids=list(getattr(source, "_duplicate_source_ids", [])),
+        near_duplicate_source_ids=list(getattr(source, "_near_duplicate_source_ids", [])),
+        ingestion_warnings=list(getattr(source, "_ingestion_warnings", [])),
         created_at=source.created_at,
         updated_at=source.updated_at,
         lectures=[serialize_lecture(lec) for lec in source.lectures],
@@ -279,11 +291,10 @@ class IngestionService:
             )
             resolved_project_id = created_project.id
 
-        source_method, segments, _ = validate_and_decode_manual_transcript(
-            raw_bytes,
-            filename=filename,
-            max_bytes=self.settings.MAX_SUBTITLE_UPLOAD_BYTES,
-            format_hint=format_hint,
+        is_pdf = (
+            (format_hint or "").strip().lower() == "pdf"
+            or (filename or "").strip().lower().endswith(".pdf")
+            or raw_bytes[:5] == b"%PDF-"
         )
 
         cleaned_title = title.strip()[:300]
@@ -291,20 +302,86 @@ class IngestionService:
             raise BadRequestError("Lecture title cannot be empty.")
 
         manual_key = f"manual_{uuid4().hex[:12]}"
-        manual_url = f"manual://transcript/{manual_key}"
-        duration_seconds = int(round(segments[-1].end_time)) if segments else None
+        file_sha256: str | None = None
+        document_filename: str | None = None
+        page_count: int | None = None
+        ingestion_warnings: list[str] = []
+        duplicate_status: str | None = None
+        duplicate_source_ids: list[UUID] = []
+        near_duplicate_source_ids: list[UUID] = []
+
+        if is_pdf:
+            extracted = extract_pdf_document(
+                raw_bytes,
+                filename=filename,
+                max_bytes=self.settings.MAX_PDF_UPLOAD_BYTES,
+            )
+            source_method = "pdf_document"
+            segments = extracted.segments
+            full_text = extracted.full_text
+            file_sha256 = extracted.file_sha256
+            document_filename = extracted.filename
+            page_count = extracted.page_count
+            ingestion_warnings = list(extracted.warnings)
+            source_type = "pdf_document"
+            manual_url = f"pdf://document/{manual_key}"
+            channel_label = "PDF Document"
+            duration_seconds = None
+            job_type = "pdf_document_import"
+
+            existing_pdf_sources = list(
+                self.db.scalars(
+                    select(Source)
+                    .options(selectinload(Source.lectures))
+                    .where(
+                        Source.user_id == user_id,
+                        Source.source_type == "pdf_document",
+                    )
+                )
+            )
+            for existing in existing_pdf_sources:
+                if existing.file_sha256 and existing.file_sha256 == file_sha256:
+                    duplicate_source_ids.append(existing.id)
+                    continue
+                for lec in existing.lectures:
+                    if lec.transcript and lec.transcript.full_text:
+                        sim = compute_text_shingle_similarity(
+                            full_text, lec.transcript.full_text
+                        )
+                        if sim >= 0.55:
+                            near_duplicate_source_ids.append(existing.id)
+                            break
+            if duplicate_source_ids:
+                duplicate_status = "exact_duplicate"
+            elif near_duplicate_source_ids:
+                duplicate_status = "near_duplicate"
+            else:
+                duplicate_status = "none"
+        else:
+            source_method, segments, _ = validate_and_decode_manual_transcript(
+                raw_bytes,
+                filename=filename,
+                max_bytes=self.settings.MAX_SUBTITLE_UPLOAD_BYTES,
+                format_hint=format_hint,
+            )
+            source_type = "manual_transcript"
+            manual_url = f"manual://transcript/{manual_key}"
+            channel_label = "Manual Transcript"
+            duration_seconds = int(round(segments[-1].end_time)) if segments else None
+            full_text = "\n".join(seg.text for seg in segments)
+            job_type = "manual_transcript_import"
 
         source = self.repo.create_source_with_lectures(
             user_id=user_id,
             project_id=resolved_project_id,
-            source_type="manual_transcript",
+            source_type=source_type,
             source_url=manual_url,
             original_url=manual_url,
             youtube_video_id=None,
             youtube_playlist_id=None,
             title=cleaned_title,
             description=description.strip() if description and description.strip() else None,
-            channel_name="Manual Transcript",
+            channel_name=channel_label,
             channel_id=None,
             thumbnail_url=None,
             total_videos=1,
@@ -315,7 +392,7 @@ class IngestionService:
                     description=(
                         description.strip() if description and description.strip() else None
                     ),
-                    channel_name="Manual Transcript",
+                    channel_name=channel_label,
                     duration_seconds=duration_seconds,
                     original_url=manual_url,
                     playlist_position=0,
@@ -323,11 +400,13 @@ class IngestionService:
                 )
             ],
             selected_video_ids={manual_key},
+            file_sha256=file_sha256,
+            document_filename=document_filename,
+            page_count=page_count,
         )
 
         lecture = source.lectures[0]
         cleaned_lang = language.strip() or "en"
-        full_text = "\n".join(seg.text for seg in segments)
         self.repo.upsert_transcript(
             lecture,
             language=cleaned_lang,
@@ -344,7 +423,7 @@ class IngestionService:
                 user_id=user_id,
                 source_id=source.id,
                 lecture_id=lecture.id,
-                job_type="manual_transcript_import",
+                job_type=job_type,
                 status="completed",
                 progress=100,
                 attempts=1,
@@ -355,6 +434,10 @@ class IngestionService:
         )
         self.db.commit()
         self.db.refresh(source)
+        source._duplicate_status = duplicate_status  # type: ignore[attr-defined]
+        source._duplicate_source_ids = duplicate_source_ids  # type: ignore[attr-defined]
+        source._near_duplicate_source_ids = near_duplicate_source_ids  # type: ignore[attr-defined]
+        source._ingestion_warnings = ingestion_warnings  # type: ignore[attr-defined]
         return source
 
     def create_manual_source(
