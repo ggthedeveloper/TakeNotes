@@ -10,6 +10,7 @@ The application runs locally out of the box using SQLite (WAL mode) and determin
 - [Key Features](#key-features)
 - [Application Screenshots](#application-screenshots)
 - [Architecture Overview](#architecture-overview)
+- [Local Hybrid RAG Pipeline](#local-hybrid-rag-pipeline)
 - [Technology Stack](#technology-stack)
 - [Prerequisites & Installation](#prerequisites--installation)
 - [Running Locally](#running-locally)
@@ -71,6 +72,15 @@ flowchart LR
     DB -.->|"Optional"| PG[("PostgreSQL 16 + Redis 7")]
     API --> BKP["BackupService (Online SQLite Backup + SHA-256 ZIP)"]
 ```
+
+## Local Hybrid RAG Pipeline
+
+TakeNotes implements an end-to-end, local-first Retrieval-Augmented Generation (RAG) pipeline (`backend/app/rag/`) without requiring a separate vector database server:
+
+1. **Chunking & Storage:** Uploaded PDFs (`pypdfium2`) and lecture transcripts are split into overlapping, math-safe chunks (`chunking.py`) with course, lecture, timestamp, and PDF page metadata. Lexical text is indexed in **SQLite FTS5** (`knowledge_chunks_fts`), while dense embeddings are stored as `float32` BLOBs (`embedding_records`) and queried in-process with **NumPy** (`MockEmbeddingProvider` by default, or optional local `MultilingualE5EmbeddingProvider` for `intfloat/multilingual-e5-small`).
+2. **Query Intelligence & Hybrid Retrieval:** `RAGRetrievalService` runs query normalization, optional query expansion/decomposition, **SQLite FTS5** keyword search, **NumPy** cosine similarity search, and **Reciprocal Rank Fusion (RRF)** (`k = 60`), with optional local ONNX reranking (`RAG_RERANKER_ENABLED=false` by default) and per-lecture diversity filtering.
+3. **Context Assembly & Sufficiency Gate:** `ContextAssemblyService` enforces token budgets and per-source chunk caps. Before answering, `evaluate_evidence_sufficiency()` checks substantive non-stopword token overlap and requested target terms; when evidence is missing or off-topic, both single-turn (`/api/v1/rag/ask`) and multi-turn (`/api/v1/rag/conversations`) endpoints abstain (`insufficient_evidence=true`) with zero citations instead of fabricating claims.
+4. **Citation-Grounded Synthesis & Conversation Memory:** `RAGAnswerGenerator` maps `[E#]` citations back to exact source chunks and timestamps/pages, while `RAGConversationService` maintains bounded conversation history and follow-up resolution (`conversation_context.py`).
 
 ## Technology Stack
 
