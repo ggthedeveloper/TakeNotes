@@ -14,7 +14,23 @@ from app.db.models.lecture import Lecture
 from app.db.models.notes import NotesDocument, NotesDocumentVersion, NotesGenerationJob
 from app.db.models.processing_job import ProcessingJob
 from app.db.models.project import Project
+from app.db.models.rag import (
+    EmbeddingRecord,
+    KnowledgeChunk,
+    RAGConversation,
+    RAGConversationMessage,
+    RAGMessageCitation,
+    RetrievalIndex,
+)
+from app.db.models.revision import FlashcardReviewLog, FlashcardReviewState, StudyPreference
 from app.db.models.source import Source
+from app.db.models.study import (
+    StudyFlashcard,
+    StudyMaterial,
+    StudyQuizQuestion,
+    StudySession,
+    StudySessionResponse,
+)
 from app.db.models.transcript import Transcript, TranscriptSegment
 from app.db.models.user import User
 
@@ -39,4 +55,18 @@ __all__ = [
     "HandwrittenRender",
     "HandwritingJob",
     "DocumentExport",
+    "RetrievalIndex",
+    "KnowledgeChunk",
+    "EmbeddingRecord",
+    "RAGConversation",
+    "RAGConversationMessage",
+    "RAGMessageCitation",
+    "StudyMaterial",
+    "StudyFlashcard",
+    "StudyQuizQuestion",
+    "StudySession",
+    "StudySessionResponse",
+    "FlashcardReviewState",
+    "FlashcardReviewLog",
+    "StudyPreference",
 ]

@@ -204,6 +204,7 @@ class MockEmbeddingProvider(_FaultSimulationMixin, BaseEmbeddingProvider):
 
     provider_name = "mock"
     dimensions = 8
+    model_version = "mock-v1"
 
     def __init__(
         self,
@@ -229,14 +230,19 @@ class MockEmbeddingProvider(_FaultSimulationMixin, BaseEmbeddingProvider):
             await self._simulate_work(provider_name=self.provider_name, model=model)
             vectors: list[list[float]] = []
             for text in request.texts:
-                digest = hashlib.sha256(text.encode("utf-8")).digest()
-                raw = [round(digest[i] / 255.0, 6) for i in range(self.dimensions)]
-                vectors.append(raw)
+                payload = f"{request.input_type}:{text}".encode()
+                digest = hashlib.sha256(payload).digest()
+                raw = [digest[i] / 255.0 + 1e-6 for i in range(self.dimensions)]
+                norm = sum(v * v for v in raw) ** 0.5
+                normalized = [round(v / norm, 6) for v in raw]
+                vectors.append(normalized)
             return EmbeddingResponse(
                 provider=self.provider_name,
                 model=model,
                 embeddings=vectors,
                 dimensions=self.dimensions,
+                model_version="mock-v1",
+                normalized=True,
             )
 
         return await execute_with_resilience(

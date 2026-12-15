@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     BACKUP_STORAGE_DIR: str = "./storage/backups"
     EXPORT_EXPIRATION_HOURS: int = Field(default=72, ge=1, le=720)
     MAX_SUBTITLE_UPLOAD_BYTES: int = Field(default=2 * 1024 * 1024, ge=1024)
+    MAX_PDF_UPLOAD_BYTES: int = Field(default=25 * 1024 * 1024, ge=1024)
     MAX_AUDIO_UPLOAD_BYTES: int = Field(default=50 * 1024 * 1024, ge=1024)
     MAX_HANDWRITING_SAMPLE_BYTES: int = Field(default=20 * 1024 * 1024, ge=1024)
     MAX_REQUEST_BODY_BYTES: int = Field(default=60 * 1024 * 1024, ge=1024 * 1024)
@@ -97,6 +98,33 @@ class Settings(BaseSettings):
     AI_DEFAULT_MODEL: str = "mock-lecture-v1"
     AI_REQUEST_TIMEOUT_SECONDS: float = 30.0
     AI_MAX_RETRIES: int = 2
+
+    # Phase RAG-2 Retrieval Defaults
+    RAG_EMBEDDING_PROVIDER: Literal["mock", "local_onnx"] = "mock"
+    RAG_SEMANTIC_CANDIDATES: int = Field(default=25, ge=1, le=200)
+    RAG_LEXICAL_CANDIDATES: int = Field(default=25, ge=1, le=200)
+    RAG_DEFAULT_TOP_K: int = Field(default=10, ge=1, le=50)
+    RAG_MAX_TOP_K: int = Field(default=50, ge=1, le=100)
+    RAG_RRF_K: int = Field(default=60, ge=1, le=200)
+    RAG_MAX_QUERY_LENGTH: int = Field(default=1000, ge=16, le=4000)
+
+    # Phase RAG-3 Context Assembly & Generation Defaults
+    RAG_MAX_CONTEXT_TOKENS: int = Field(default=1800, ge=256, le=16000)
+    RAG_RESERVED_OUTPUT_TOKENS: int = Field(default=512, ge=128, le=4096)
+    RAG_MAX_EVIDENCE_CHUNKS: int = Field(default=8, ge=1, le=20)
+    RAG_MAX_CHUNKS_PER_LECTURE: int = Field(default=3, ge=1, le=10)
+    RAG_MAX_CHUNKS_PER_SOURCE: int = Field(default=4, ge=1, le=15)
+    RAG_MIN_RETRIEVAL_SCORE: float = Field(default=0.0, ge=0.0, le=1.0)
+
+    # Phase RAG-4 Query Intelligence, Diversity & Optional Reranking
+    RAG_ENABLE_QUERY_INTELLIGENCE: bool = True
+    RAG_ENABLE_QUERY_EXPANSION: bool = True
+    RAG_ENABLE_DECOMPOSITION: bool = True
+    RAG_MAX_QUERY_VARIANTS: int = Field(default=4, ge=1, le=8)
+    RAG_RERANKER_ENABLED: bool = False
+    RAG_RERANKER_PROVIDER: Literal["none", "mock", "local_onnx"] = "none"
+    RAG_RERANKER_TOP_N: int = Field(default=12, ge=1, le=50)
+    RAG_DIVERSITY_MAX_PER_LECTURE: int = Field(default=3, ge=1, le=10)
 
     GEMINI_API_KEY: SecretStr | None = None
     OPENAI_API_KEY: SecretStr | None = None

@@ -1,6 +1,6 @@
 """Typed input/output contracts for provider-independent AI operations."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -62,6 +62,7 @@ class EmbeddingRequest(BaseModel):
 
     texts: list[str] = Field(..., min_length=1)
     model: str | None = None
+    input_type: Literal["passage", "query"] = "passage"
 
 
 class EmbeddingResponse(BaseModel):
@@ -71,6 +72,8 @@ class EmbeddingResponse(BaseModel):
     model: str
     embeddings: list[list[float]]
     dimensions: int
+    model_version: str = "1"
+    normalized: bool = True
 
 
 class TranscriptionRequest(BaseModel):

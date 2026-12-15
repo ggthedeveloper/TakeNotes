@@ -5,6 +5,7 @@ from functools import lru_cache
 
 from app.core.config import Settings, get_settings
 from app.providers.config import validate_provider_credentials
+from app.providers.embedding_local import DEFAULT_E5_MODEL, MultilingualE5EmbeddingProvider
 from app.providers.exceptions import ProviderUnavailableError
 from app.providers.interfaces.base import (
     BaseEmbeddingProvider,
@@ -106,6 +107,13 @@ class ProviderRegistry:
             "mock",
             lambda model, policy: MockEmbeddingProvider(default_model=model, retry_policy=policy),
         )
+        self.register_embedding(
+            "local_onnx",
+            lambda model, policy: MultilingualE5EmbeddingProvider(
+                default_model=model,
+                retry_policy=policy,
+            ),
+        )
         self.register_transcription(
             "mock",
             lambda model, policy: MockTranscriptionProvider(
@@ -183,8 +191,11 @@ class ProviderRegistry:
         model: str | None = None,
     ) -> BaseEmbeddingProvider:
         target = provider_name or self._settings.AI_DEFAULT_PROVIDER
-        target_model = model or "mock-embed-v1"
-        validate_provider_credentials(target, self._settings)
+        if target == "local_onnx":
+            target_model = model or DEFAULT_E5_MODEL
+        else:
+            target_model = model or "mock-embed-v1"
+            validate_provider_credentials(target, self._settings)
         factory = self._embedding_factories.get(target)
         if factory is None:
             raise ProviderUnavailableError(
