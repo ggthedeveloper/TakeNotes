@@ -254,6 +254,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">{children}</main>
+          <footer className="border-t border-slate-200/70 px-4 py-3 text-center text-xs text-slate-500 sm:px-6 lg:px-8 dark:border-slate-800/70 dark:text-slate-400">
+            Made by Gaurav Gautam
+          </footer>
         </div>
       </div>
     </div>

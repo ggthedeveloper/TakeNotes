@@ -10,9 +10,11 @@ export function Footer() {
             Turn Every Lecture Into Better Notes &mdash; teaching-faithful study workspace.
           </p>
         </div>
-        <div className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="text-xs text-slate-500 dark:text-slate-400 sm:text-right">
           <p>TakeNotes &bull; Local Study Workspace</p>
-          <p className="mt-1">Provider-independent AI architecture</p>
+          <p className="mt-1 font-medium text-slate-600 dark:text-slate-300">
+            Made by Gaurav Gautam
+          </p>
         </div>
       </div>
     </footer>
