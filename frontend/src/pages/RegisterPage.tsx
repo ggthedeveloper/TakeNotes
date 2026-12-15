@@ -60,13 +60,16 @@ export function RegisterPage() {
         : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
-      <header className="flex items-center justify-between px-6 py-4">
+    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-[#090d16]">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
         <BrandLogo />
         <ThemeToggle />
       </header>
 
-      <div className="flex flex-1 items-center justify-center px-4 py-10">
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
+        <span className="mb-4 inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+          Local-first · ₹0 offline academic study workspace
+        </span>
         <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle className="text-xl">Create your account</CardTitle>

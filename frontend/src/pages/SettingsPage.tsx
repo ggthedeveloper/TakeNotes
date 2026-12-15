@@ -223,7 +223,10 @@ export function SettingsPage() {
                 </CardDescription>
               </div>
               <Badge variant="indigo">
-                Setup: {onboardingQuery.data?.status ?? user?.onboarding_status ?? 'not_started'}
+                Setup:{' '}
+                {(onboardingQuery.data?.status ?? user?.onboarding_status ?? 'not_started')
+                  .replace(/_/g, ' ')
+                  .replace(/\b\w/g, (c) => c.toUpperCase())}
               </Badge>
             </div>
           </CardHeader>

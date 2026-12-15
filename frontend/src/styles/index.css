@@ -3,6 +3,28 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  color-scheme: light;
+  --tn-canvas: #f8fafc;
+  --tn-surface: #ffffff;
+  --tn-surface-elevated: #f1f5f9;
+  --tn-border: #e2e8f0;
+  --tn-text: #0f172a;
+  --tn-text-muted: #64748b;
+  --tn-accent: #4f46e5;
+}
+
+.dark {
+  color-scheme: dark;
+  --tn-canvas: #090d16;
+  --tn-surface: #111827;
+  --tn-surface-elevated: #1e293b;
+  --tn-border: #1f2937;
+  --tn-text: #f1f5f9;
+  --tn-text-muted: #94a3b8;
+  --tn-accent: #6366f1;
+}
+
 @layer base {
   html {
     font-family:
@@ -13,10 +35,34 @@
       Roboto,
       sans-serif;
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background-color: var(--tn-canvas);
+    color: var(--tn-text);
   }
 
   code,
   pre {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  input[type='checkbox'] {
+    accent-color: var(--tn-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

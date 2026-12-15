@@ -52,7 +52,7 @@ export function CreateNotesPage() {
   const [manualTitle, setManualTitle] = useState('');
   const [manualNewProject, setManualNewProject] = useState('');
   const [manualLanguage, setManualLanguage] = useState('en');
-  const [manualFormat, setManualFormat] = useState<'auto' | 'text' | 'srt' | 'vtt'>('auto');
+  const [manualFormat, setManualFormat] = useState<'auto' | 'text' | 'srt' | 'vtt' | 'pdf'>('auto');
   const [manualText, setManualText] = useState('');
   const [manualFile, setManualFile] = useState<File | null>(null);
   const [manualValidationError, setManualValidationError] = useState<string | null>(null);
@@ -184,14 +184,19 @@ export function CreateNotesPage() {
 
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (createManualMutation.isPending || createManualUploadMutation.isPending) {
+      return;
+    }
     setManualValidationError(null);
 
     if (!manualTitle.trim()) {
-      setManualValidationError('Please enter a lecture title.');
+      setManualValidationError('Please enter a lecture or document title.');
       return;
     }
     if (!manualFile && !manualText.trim()) {
-      setManualValidationError('Paste transcript content or upload an .srt, .vtt, or .txt file.');
+      setManualValidationError(
+        'Paste transcript content or upload a .pdf, .srt, .vtt, or .txt file.',
+      );
       return;
     }
 
@@ -212,7 +217,7 @@ export function CreateNotesPage() {
             new_project_title:
               !projectId && manualNewProject.trim() ? manualNewProject.trim() : undefined,
             language: manualLanguage,
-            transcript_format: manualFormat,
+            transcript_format: manualFormat === 'pdf' ? 'auto' : manualFormat,
             transcript_text: manualText,
           });
       navigate(`/sources/${created.id}`);
@@ -652,11 +657,12 @@ export function CreateNotesPage() {
                       id="manual-format-select"
                       value={manualFormat}
                       onChange={(e) =>
-                        setManualFormat(e.target.value as 'auto' | 'text' | 'srt' | 'vtt')
+                        setManualFormat(e.target.value as 'auto' | 'text' | 'srt' | 'vtt' | 'pdf')
                       }
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     >
-                      <option value="auto">Auto-detect (SRT, VTT, or Plain Text)</option>
+                      <option value="auto">Auto-detect (PDF, SRT, VTT, or Plain Text)</option>
+                      <option value="pdf">Academic PDF (.pdf)</option>
                       <option value="text">Plain Lecture Text</option>
                       <option value="srt">SubRip (.srt)</option>
                       <option value="vtt">WebVTT (.vtt)</option>
@@ -669,30 +675,38 @@ export function CreateNotesPage() {
                     htmlFor="manual-file-upload"
                     className="block text-sm font-medium text-slate-700 dark:text-slate-200"
                   >
-                    Upload Transcript File (.srt, .vtt, .txt) — optional
+                    Upload Document or Transcript (.pdf, .srt, .vtt, .txt) — optional
                   </label>
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 dark:border-slate-700 dark:bg-slate-900/50">
                     <FileUp className="h-4 w-4 text-slate-500" />
                     <input
                       id="manual-file-upload"
                       type="file"
-                      accept=".srt,.vtt,.txt"
+                      accept=".pdf,.srt,.vtt,.txt,application/pdf"
                       onChange={(e) => {
                         const selected = e.target.files?.[0] ?? null;
                         setManualFile(selected);
                         setManualValidationError(null);
+                        if (selected && !manualTitle.trim()) {
+                          setManualTitle(selected.name.replace(/\.[^.]+$/, ''));
+                        }
                       }}
                       className="text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 dark:text-slate-300 dark:file:bg-indigo-950/60 dark:file:text-indigo-300"
                     />
                     {manualFile && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setManualFile(null)}
-                      >
-                        Clear file
-                      </Button>
+                      <>
+                        <span className="text-xs text-slate-600 dark:text-slate-300">
+                          {manualFile.name} ({Math.max(1, Math.round(manualFile.size / 1024))} KB)
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setManualFile(null)}
+                        >
+                          Clear file
+                        </Button>
+                      </>
                     )}
                   </div>
                 </div>

@@ -1,11 +1,14 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
+  CalendarClock,
   Cpu,
   FilePlus2,
   FolderKanban,
   FolderPlus,
+  GraduationCap,
   Layers,
   PlayCircle,
   PlaySquare,
@@ -27,6 +30,9 @@ import { useInitializeDemoMutation, useResetDemoMutation } from '@/hooks/useDemo
 import { projectKeys, useDeleteProjectMutation, useProjectsQuery } from '@/hooks/useProjects';
 import { useProvidersQuery } from '@/hooks/useSystem';
 import { ApiClientError } from '@/services/apiClient';
+import { ragService } from '@/services/ragService';
+import { revisionService } from '@/services/revisionService';
+import { studyService } from '@/services/studyService';
 import { useAuthStore } from '@/stores/authStore';
 import { formatDate, formatRelativeLabel } from '@/utils/formatters';
 
@@ -41,6 +47,21 @@ export function DashboardPage() {
   const user = useAuthStore((state) => state.user);
   const projectsQuery = useProjectsQuery(20, 0);
   const providersQuery = useProvidersQuery();
+  const conversationsQuery = useQuery({
+    queryKey: ['dashboard-rag-conversations'],
+    queryFn: () => ragService.listConversations({ limit: 4 }).catch(() => null),
+    retry: false,
+  });
+  const studyMaterialsQuery = useQuery({
+    queryKey: ['dashboard-study-materials'],
+    queryFn: () => studyService.listMaterials(undefined, 4).catch(() => null),
+    retry: false,
+  });
+  const revisionDashQuery = useQuery({
+    queryKey: ['dashboard-revision-summary'],
+    queryFn: () => revisionService.getDashboard().catch(() => null),
+    retry: false,
+  });
   const deleteMutation = useDeleteProjectMutation();
   const initDemo = useInitializeDemoMutation();
   const resetDemo = useResetDemoMutation();
@@ -256,21 +277,77 @@ export function DashboardPage() {
 
           <Card>
             <CardContent className="flex items-center gap-4 pt-5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
                 <Cpu className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Configured AI Engine
                 </p>
-                <p className="text-lg font-semibold text-slate-900 dark:text-white">
+                <p
+                  className="truncate text-base font-semibold text-slate-900 dark:text-white"
+                  title={
+                    providersQuery.data
+                      ? `${providersQuery.data.default_provider} (${providersQuery.data.default_model})`
+                      : undefined
+                  }
+                >
                   {providersQuery.data
-                    ? `${providersQuery.data.default_provider} (${providersQuery.data.default_model})`
+                    ? `${providersQuery.data.default_provider} · ${providersQuery.data.default_model}`
                     : 'Loading...'}
                 </p>
               </div>
             </CardContent>
           </Card>
+        </div>
+
+        {/* Quick Workspace Navigation */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              to: '/library',
+              title: 'Ask My Library',
+              desc: 'Citation-grounded Q&A across your courses',
+              icon: Sparkles,
+            },
+            {
+              to: '/study',
+              title: 'Study Workspace',
+              desc: 'Summaries, flashcards & practice quizzes',
+              icon: GraduationCap,
+            },
+            {
+              to: '/revision',
+              title: 'Revision Queue',
+              desc: 'Spaced repetition & weak-topic review',
+              icon: CalendarClock,
+            },
+            {
+              to: '/insights',
+              title: 'Academic Insights',
+              desc: 'Observed study coverage & mastery',
+              icon: BarChart3,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="group flex items-start gap-3 rounded-xl border border-slate-200/90 bg-white p-4 transition-colors hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800/90 dark:bg-slate-900/90 dark:hover:border-indigo-500/50 dark:hover:bg-slate-800/60"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-indigo-100 group-hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-500/20 dark:group-hover:text-indigo-300">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{item.desc}</p>
+                </div>
+              </Link>
+            );
+          })}
         </div>
 
         {/* Recent Projects */}
@@ -407,6 +484,122 @@ export function DashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Live Study Activity, Materials & Conversations */}
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="min-w-0">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle className="text-sm">Due Flashcards &amp; Activity</CardTitle>
+              <Link
+                to="/revision"
+                className="shrink-0 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Open Revision
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-3 pt-4">
+              {revisionDashQuery.data ? (
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="min-w-0 rounded-lg border border-slate-200/80 bg-slate-50 px-2 py-2.5 dark:border-slate-800 dark:bg-slate-800/60">
+                    <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      {(revisionDashQuery.data.due_today ?? 0) +
+                        (revisionDashQuery.data.overdue_cards ?? 0)}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Due</p>
+                  </div>
+                  <div className="min-w-0 rounded-lg border border-slate-200/80 bg-slate-50 px-2 py-2.5 dark:border-slate-800 dark:bg-slate-800/60">
+                    <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      {revisionDashQuery.data.new_cards ?? 0}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">New</p>
+                  </div>
+                  <div className="min-w-0 rounded-lg border border-slate-200/80 bg-slate-50 px-2 py-2.5 dark:border-slate-800 dark:bg-slate-800/60">
+                    <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      {revisionDashQuery.data.reviews_completed_today ?? 0}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Reviewed</p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No flashcard review activity recorded yet.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="min-w-0">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle className="text-sm">Recent Study Materials</CardTitle>
+              <Link
+                to="/study"
+                className="shrink-0 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Open Studio
+              </Link>
+            </CardHeader>
+            <CardContent className="pt-4">
+              {(studyMaterialsQuery.data?.items?.length ?? 0) > 0 ? (
+                <ul className="space-y-2">
+                  {studyMaterialsQuery.data!.items.slice(0, 4).map((mat) => (
+                    <li
+                      key={mat.id}
+                      className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/60"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-slate-200">
+                        {mat.title}
+                      </span>
+                      <Badge variant="neutral" className="shrink-0">
+                        {mat.material_type}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No study materials generated yet. Open Study Workspace to create summaries,
+                  flashcards, or quizzes.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="min-w-0">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle className="text-sm">Recent Conversations</CardTitle>
+              <Link
+                to="/library"
+                className="shrink-0 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Ask Library
+              </Link>
+            </CardHeader>
+            <CardContent className="pt-4">
+              {(conversationsQuery.data?.items?.length ?? 0) > 0 ? (
+                <ul className="space-y-2">
+                  {conversationsQuery.data!.items.slice(0, 4).map((conv) => (
+                    <li
+                      key={conv.id}
+                      className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/60"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-slate-200">
+                        {conv.title}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatDate(conv.updated_at)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No library conversations yet. Ask a question across your courses in Ask My
+                  Library.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       <CreateProjectModal isOpen={modalOpen} onClose={() => setModalOpen(false)} />

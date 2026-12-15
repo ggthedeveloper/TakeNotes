@@ -236,7 +236,7 @@ export interface ManualSourceUploadPayload {
   project_id?: string;
   new_project_title?: string;
   language: string;
-  transcript_format: 'auto' | 'srt' | 'vtt' | 'text';
+  transcript_format: 'auto' | 'srt' | 'vtt' | 'text' | 'pdf';
   file: File;
 }
 
@@ -277,6 +277,13 @@ export interface SourceSummary {
   channel_id: string | null;
   thumbnail_url: string | null;
   total_videos: number;
+  file_sha256?: string | null;
+  document_filename?: string | null;
+  page_count?: number | null;
+  duplicate_status?: string | null;
+  duplicate_source_ids?: string[];
+  near_duplicate_source_ids?: string[];
+  ingestion_warnings?: string[];
   created_at: string;
   updated_at: string;
 }
