@@ -48,7 +48,6 @@ Generic video summarizers and single-prompt chatbots flatten technical lectures 
 
 All screenshots below were captured from the running local application using synthetic demo data.
 
-![TakeNotes Dashboard](docs/screenshots/dashboard.png)
 
 ![Manual Transcript Ingestion](docs/screenshots/create-manual-transcript.png)
 
