@@ -252,7 +252,7 @@ export function DashboardPage() {
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Total Projects
                 </p>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">
+                <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                   {projectsQuery.isLoading ? '—' : totalProjects}
                 </p>
               </div>
