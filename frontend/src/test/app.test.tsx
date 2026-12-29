@@ -35,7 +35,7 @@ describe('TakeNotes Frontend', () => {
   it('renders the landing page with hero, features, and output formats', () => {
     renderWithRouter('/');
     expect(
-      screen.getByRole('heading', { name: /turn video lectures into structured/i }),
+      screen.getByRole('heading', { name: /turn lectures, pdfs & transcripts into/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/built for serious coursework/i)).toBeInTheDocument();
     expect(screen.getByText(/output formats roadmap/i)).toBeInTheDocument();
