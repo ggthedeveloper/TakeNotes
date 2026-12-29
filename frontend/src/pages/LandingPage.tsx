@@ -153,9 +153,11 @@ export function LandingPage() {
             <Badge variant="indigo" className="mb-5">
               Offline Ready &bull; Local Study Workspace
             </Badge>
-            <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
-              Turn Video Lectures into Structured,{' '}
-              <span className="text-indigo-600 dark:text-indigo-400">Teaching-Faithful Notes</span>
+            <h1 className="font-display text-4xl font-normal leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white">
+              Turn Lectures, PDFs &amp; Transcripts into{' '}
+              <span className="italic text-indigo-600 dark:text-indigo-400">
+                Searchable Knowledge &amp; Study Notes
+              </span>
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-300">
               A local-first academic workspace &mdash; transform lecture videos, academic PDFs, and
