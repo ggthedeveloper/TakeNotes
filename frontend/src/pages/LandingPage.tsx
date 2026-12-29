@@ -33,7 +33,7 @@ const features = [
     icon: Layers,
     title: 'Preserves Teaching Sequence',
     description:
-      'Follows the professor’s progression—definitions, derivations, worked examples, and key takeaways in order.',
+      'Search across all indexed courses with FTS5 + vector retrieval, timestamp/page citations, and evidence-gated Q&A.',
   },
   {
     icon: Cpu,
