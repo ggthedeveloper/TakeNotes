@@ -105,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const crumb = resolveBreadcrumb(location.pathname);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#11100D] dark:text-slate-100">
       {/* Mobile Header */}
       <header className="sticky top-0 z-50 flex h-14 items-center justify-between border-b border-slate-200/90 bg-[#FFFDF9]/95 px-4 backdrop-blur-xs lg:hidden dark:border-slate-800/90 dark:bg-[#1A1813]/95">
         <BrandLogo to="/dashboard" />
