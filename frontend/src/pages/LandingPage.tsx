@@ -52,8 +52,9 @@ const features = [
 const steps = [
   {
     step: '01',
-    title: 'Add a Lecture or Playlist',
-    description: 'Create a project workspace and link a YouTube lecture video or course playlist.',
+    title: 'Ingest Any Course Material',
+    description:
+      'Upload academic PDFs, paste or upload transcripts, or link a YouTube lecture or playlist inside your project workspace.',
   },
   {
     step: '02',
