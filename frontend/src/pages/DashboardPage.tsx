@@ -121,7 +121,7 @@ export function DashboardPage() {
         {/* Welcome Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="font-display text-3xl font-normal tracking-tight text-slate-900 sm:text-4xl dark:text-white">
               Welcome back{user?.name ? `, ${user.name}` : ''}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
