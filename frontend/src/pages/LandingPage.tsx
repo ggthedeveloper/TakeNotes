@@ -147,8 +147,12 @@ export function LandingPage() {
       <PublicNavbar />
 
       {/* Hero Section */}
-      <section className="border-b border-slate-200/80 bg-slate-50/70 py-16 sm:py-24 dark:border-slate-800 dark:bg-slate-900/30">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <section className="tn-paper-grid relative overflow-hidden border-b border-slate-200/80 py-16 sm:py-24 dark:border-slate-800">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_at_top,rgba(15,92,70,0.09),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(46,196,146,0.12),transparent_65%)]"
+        />
+        <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Badge variant="indigo" className="mb-5">
               Local-First Academic Workspace &bull; Hybrid RAG &amp; Study Studio
