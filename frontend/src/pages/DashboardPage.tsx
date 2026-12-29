@@ -199,7 +199,7 @@ export function DashboardPage() {
         {demoFeedback && <Alert variant="success">{demoFeedback}</Alert>}
 
         {/* Interactive Product Showcase Card */}
-        <Card className="border-indigo-200/80 dark:border-indigo-900/60">
+        <Card className="border-indigo-200/80 bg-gradient-to-br from-[#FFFDF9] to-[#F3EEE3] dark:border-indigo-900/60 dark:from-[#1B1914] dark:to-[#15130F]">
           <CardContent className="flex flex-col justify-between gap-4 pt-5 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
