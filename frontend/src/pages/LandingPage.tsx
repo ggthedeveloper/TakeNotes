@@ -143,7 +143,7 @@ export function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-[#F7F4EC] text-slate-900 dark:bg-[#11100D] dark:text-slate-100">
       <PublicNavbar />
 
       {/* Hero Section */}
