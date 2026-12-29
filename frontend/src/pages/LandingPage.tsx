@@ -31,7 +31,7 @@ const features = [
   },
   {
     icon: Layers,
-    title: 'Preserves Teaching Sequence',
+    title: 'Ask My Library (Hybrid RAG)',
     description:
       'Search across all indexed courses with FTS5 + vector retrieval, timestamp/page citations, and evidence-gated Q&A.',
   },
