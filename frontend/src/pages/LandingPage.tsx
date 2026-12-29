@@ -43,7 +43,7 @@ const features = [
   },
   {
     icon: Sparkles,
-    title: 'Diagrams, Equations & Examples',
+    title: 'Provider-Independent AI Core',
     description:
       'Runs offline at zero API cost by default, with optional Gemini, OpenAI, Anthropic, OpenRouter, and Ollama adapters.',
   },
