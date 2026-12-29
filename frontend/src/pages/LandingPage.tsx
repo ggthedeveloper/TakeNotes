@@ -157,10 +157,10 @@ export function LandingPage() {
               Turn Video Lectures into Structured,{' '}
               <span className="text-indigo-600 dark:text-indigo-400">Teaching-Faithful Notes</span>
             </h1>
-            <p className="mt-6 text-lg leading-relaxed text-slate-600 dark:text-slate-300">
-              Turn Every Lecture Into Better Notes &mdash; transform lectures into structured study
-              notes, personalized handwritten pages, and study documents while preserving the
-              instructor&apos;s exact sequence.
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-300">
+              A local-first academic workspace &mdash; transform lecture videos, academic PDFs, and
+              multilingual transcripts into structured notes, citation-grounded Q&amp;A across your
+              library, SM-2 flashcards, quizzes, and handwritten or typeset study exports.
             </p>
             {demoError && (
               <Alert variant="error" className="mx-auto mt-5 max-w-xl text-left">
