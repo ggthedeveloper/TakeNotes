@@ -27,7 +27,7 @@ const features = [
     icon: PlaySquare,
     title: 'Single Videos & Full Playlists',
     description:
-      'Designed for standalone lectures or semester-long YouTube playlists with coherent cross-lecture organization.',
+      'Ingest text-based academic PDFs, multilingual .srt/.vtt/.txt transcripts, and lecture videos or playlists in one workspace.',
   },
   {
     icon: Layers,
