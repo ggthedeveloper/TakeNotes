@@ -314,8 +314,8 @@ export function LandingPage() {
       <section className="border-t border-slate-200/80 bg-indigo-600 py-14 text-white dark:border-slate-800 dark:bg-indigo-950">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">
-              Start Organizing Your Lecture Workspaces
+            <h2 className="font-display text-3xl font-normal tracking-tight">
+              Build Your Academic Knowledge Workspace
             </h2>
             <p className="mt-1.5 text-sm text-indigo-100">
               Create your account to organize courses, query your library with Hybrid RAG, practice
