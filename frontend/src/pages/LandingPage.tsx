@@ -202,6 +202,47 @@ export function LandingPage() {
       <section id="features" className="py-16 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
+
+          {/* Editorial Notebook Specimen Preview */}
+          <div className="mx-auto mt-12 max-w-4xl rounded-2xl border border-slate-200/90 bg-[#FFFDF9] p-5 shadow-[0_14px_40px_-16px_rgba(28,25,21,0.12)] sm:p-6 dark:border-slate-800 dark:bg-[#1A1813] dark:shadow-[0_18px_44px_-16px_rgba(0,0,0,0.5)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 pb-3 dark:border-slate-800">
+              <div className="flex items-center gap-2 font-mono text-xs text-slate-600 dark:text-slate-300">
+                <span className="h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                <span>Linear_Algebra_Lec04.mp4</span>
+                <span className="text-slate-400">/</span>
+                <span className="text-indigo-700 dark:text-indigo-300">04:12 – 18:45</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Badge variant="emerald">Cited Passage</Badge>
+                <Badge variant="violet">Handwritten PDF</Badge>
+              </div>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-4 dark:border-slate-800 dark:bg-[#14120E]">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Structured Concept Note
+                </p>
+                <p className="font-display mt-1.5 text-xl text-slate-900 dark:text-white">
+                  2.1 Spectral Theorem for Symmetric Matrices
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Every real symmetric matrix admits orthonormal eigenvectors and strictly real
+                  eigenvalues, decomposing A = Q Lambda Q^T cleanly.
+                </p>
+              </div>
+              <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/45 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/25">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  Worked Proof Anchor
+                </p>
+                <p className="mt-2 font-mono text-xs text-slate-800 dark:text-slate-200">
+                  Ax = lambda * x =&gt; conj(x)^T A x in R
+                </p>
+                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                  Preserves board derivation order with KaTeX math blocks &amp; timestamp jump link.
+                </p>
+              </div>
+            </div>
+          </div>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
               Built for Serious Coursework
             </h2>
