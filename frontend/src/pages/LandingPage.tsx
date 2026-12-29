@@ -59,7 +59,7 @@ const steps = [
     step: '02',
     title: 'Configure Study Preferences',
     description:
-      'Choose target language, teaching-style emphasis, and your preferred note output format.',
+      'Generate structured notes in 6 modes, ask citation-grounded questions across your library, and review with SM-2 flashcards.',
   },
   {
     step: '03',
