@@ -39,7 +39,7 @@ const features = [
     icon: Cpu,
     title: 'Provider-Independent AI Core',
     description:
-      'Decoupled adapter registry ready for Gemini, OpenAI, Anthropic, OpenRouter, and local Ollama models.',
+      'Generate source-grounded summaries, SM-2 spaced-repetition flashcards, graded quizzes, and weak-topic analytics.',
   },
   {
     icon: Sparkles,
