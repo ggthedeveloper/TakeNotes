@@ -63,7 +63,7 @@ const steps = [
   },
   {
     step: '03',
-    title: 'Export Structured Notes',
+    title: 'Export Study & Handwritten Pages',
     description:
       'Export clean study material across Professional PDF, Handwritten PDF, Markdown, interactive HTML, PNG, TXT, or SVG.',
   },
