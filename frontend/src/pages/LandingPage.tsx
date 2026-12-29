@@ -318,8 +318,8 @@ export function LandingPage() {
               Start Organizing Your Lecture Workspaces
             </h2>
             <p className="mt-1.5 text-sm text-indigo-100">
-              Create your account to explore the Phase 1 workspace, project management, and provider
-              status dashboard.
+              Create your account to organize courses, query your library with Hybrid RAG, practice
+              with flashcards, and export study materials.
             </p>
           </div>
           <Link to="/register">
