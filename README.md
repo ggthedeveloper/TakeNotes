@@ -59,7 +59,7 @@ All screenshots below were captured from the running local application using syn
 
 ![Backup and Recovery](docs/screenshots/backup-and-recovery.png)
 
-Additional screenshots in [`docs/screenshots/`](docs/screenshots/): [`landing-workspace.png`](docs/screenshots/landing-workspace.png), [`source-analysis.png`](docs/screenshots/source-analysis.png), [`handwriting-studio.png`](docs/screenshots/handwriting-studio.png), [`settings-ai-providers.png`](docs/screenshots/settings-ai-providers.png).
+Additional screenshots in [`docs/screenshots/`](docs/screenshots/): [`landing-workspace.png`](docs/screenshots/landing-workspace.png), [`dashboard-workspace.png`](docs/screenshots/dashboard-workspace.png), [`source-analysis.png`](docs/screenshots/source-analysis.png), [`handwriting-studio.png`](docs/screenshots/handwriting-studio.png), [`settings-ai-providers.png`](docs/screenshots/settings-ai-providers.png).
 
 ## Architecture Overview
 
