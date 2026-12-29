@@ -126,7 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Sidebar */}
         <aside
           className={cn(
-            'fixed bottom-0 left-0 top-14 z-40 flex flex-col border-r border-slate-200/90 bg-white transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 dark:border-slate-800/90 dark:bg-slate-900',
+            'fixed bottom-0 left-0 top-14 z-40 flex flex-col border-r border-slate-200/90 bg-[#FFFDF9] transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 dark:border-slate-800/90 dark:bg-[#1A1813]',
             sidebarCollapsed ? 'lg:w-[72px]' : 'w-64',
             sidebarOpen ? 'translate-x-0' : '-translate-x-full',
           )}
