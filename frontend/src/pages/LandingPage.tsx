@@ -325,7 +325,7 @@ export function LandingPage() {
           <Link to="/register">
             <Button
               size="lg"
-              className="bg-white text-indigo-700 hover:bg-indigo-50 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400"
+              className="!border-transparent !bg-[#FFFDF9] !text-indigo-800 shadow-md hover:!bg-indigo-50 dark:!bg-indigo-500 dark:!text-white dark:hover:!bg-indigo-400"
             >
               Get Started Now
             </Button>
