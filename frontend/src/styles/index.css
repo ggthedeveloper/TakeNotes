@@ -16,13 +16,13 @@
 
 .dark {
   color-scheme: dark;
-  --tn-canvas: #090d16;
-  --tn-surface: #111827;
-  --tn-surface-elevated: #1e293b;
-  --tn-border: #1f2937;
-  --tn-text: #f1f5f9;
-  --tn-text-muted: #94a3b8;
-  --tn-accent: #6366f1;
+  --tn-canvas: #11100d;
+  --tn-surface: #1a1813;
+  --tn-surface-elevated: #24211a;
+  --tn-border: #2e2920;
+  --tn-text: #f4efe6;
+  --tn-text-muted: #a69d8e;
+  --tn-accent: #2ec492;
 }
 
 @layer base {
