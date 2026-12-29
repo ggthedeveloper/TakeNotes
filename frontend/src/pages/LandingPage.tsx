@@ -240,7 +240,7 @@ export function LandingPage() {
       {/* How It Works */}
       <section
         id="how-it-works"
-        className="border-y border-slate-200/80 bg-slate-50/60 py-16 sm:py-20 dark:border-slate-800 dark:bg-slate-900/30"
+        className="border-y border-slate-200/80 bg-[#EFEAE0]/55 py-16 sm:py-20 dark:border-slate-800 dark:bg-[#171510]"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
