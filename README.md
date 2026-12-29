@@ -1,6 +1,6 @@
 # TakeNotes
 
-**Turn Every Lecture Into Better Notes.**
+**Local-First Academic Knowledge, Study & Notes Workspace.**
 
 TakeNotes is a local-first full-stack academic workspace built with **FastAPI**, **React 19**, **TypeScript**, and **SQLite**. It converts lecture videos, transcripts, and academic PDFs into structured study notes, a searchable cross-course RAG knowledge library, spaced-repetition flashcards, quizzes, customizable handwritten notebook pages, and multi-format study exports.
 
