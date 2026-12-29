@@ -337,3 +337,4 @@ export function LandingPage() {
     </div>
   );
 }
+              variant="secondary"
