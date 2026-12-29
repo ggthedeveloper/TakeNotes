@@ -66,3 +66,18 @@
     transition-duration: 0.01ms !important;
   }
 }
+.font-display {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.015em;
+}
+
+.tn-paper-grid {
+  background-image: radial-gradient(rgba(110, 102, 89, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dark .tn-paper-grid {
+  background-image: radial-gradient(rgba(216, 204, 184, 0.1) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
