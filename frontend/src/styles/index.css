@@ -5,13 +5,13 @@
 
 :root {
   color-scheme: light;
-  --tn-canvas: #f8fafc;
-  --tn-surface: #ffffff;
-  --tn-surface-elevated: #f1f5f9;
-  --tn-border: #e2e8f0;
-  --tn-text: #0f172a;
-  --tn-text-muted: #64748b;
-  --tn-accent: #4f46e5;
+  --tn-canvas: #f7f4ec;
+  --tn-surface: #fffdf9;
+  --tn-surface-elevated: #efebe1;
+  --tn-border: #e3dcce;
+  --tn-text: #1c1915;
+  --tn-text-muted: #524b41;
+  --tn-accent: #0f5c46;
 }
 
 .dark {
