@@ -151,7 +151,7 @@ export function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Badge variant="indigo" className="mb-5">
-              Offline Ready &bull; Local Study Workspace
+              Local-First Academic Workspace &bull; Hybrid RAG &amp; Study Studio
             </Badge>
             <h1 className="font-display text-4xl font-normal leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white">
               Turn Lectures, PDFs &amp; Transcripts into{' '}
