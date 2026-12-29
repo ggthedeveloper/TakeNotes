@@ -57,7 +57,7 @@ const steps = [
   },
   {
     step: '02',
-    title: 'Configure Study Preferences',
+    title: 'Analyze, Query & Practice',
     description:
       'Generate structured notes in 6 modes, ask citation-grounded questions across your library, and review with SM-2 flashcards.',
   },
