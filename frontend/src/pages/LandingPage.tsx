@@ -25,7 +25,7 @@ import { useAuthStore } from '@/stores/authStore';
 const features = [
   {
     icon: PlaySquare,
-    title: 'Single Videos & Full Playlists',
+    title: 'PDFs, Transcripts & Videos',
     description:
       'Ingest text-based academic PDFs, multilingual .srt/.vtt/.txt transcripts, and lecture videos or playlists in one workspace.',
   },
