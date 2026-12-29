@@ -3,6 +3,56 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Warm Atelier Paper & Botanical Forest Ink Design System
+ * Unifies light parchment neutrals, deep botanical emerald accent, and burnished amber highlights.
+ */
+@theme {
+  --color-slate-50: #f7f4ec;
+  --color-slate-100: #efebe1;
+  --color-slate-200: #e3dcce;
+  --color-slate-300: #cfc6b4;
+  --color-slate-400: #9c9281;
+  --color-slate-500: #6e6659;
+  --color-slate-600: #524b41;
+  --color-slate-700: #3d3830;
+  --color-slate-800: #29251f;
+  --color-slate-900: #1c1915;
+  --color-slate-950: #11100d;
+
+  --color-indigo-50: #eaf4f0;
+  --color-indigo-100: #d1e7de;
+  --color-indigo-200: #a5d0bf;
+  --color-indigo-300: #72b39c;
+  --color-indigo-400: #38a582;
+  --color-indigo-500: #1a7d5e;
+  --color-indigo-600: #0f5c46;
+  --color-indigo-700: #0c4a38;
+  --color-indigo-800: #093a2c;
+  --color-indigo-900: #072c21;
+  --color-indigo-950: #041d16;
+
+  --color-violet-50: #fcf4e6;
+  --color-violet-100: #f8e5c4;
+  --color-violet-200: #f1cb8e;
+  --color-violet-300: #e5ac55;
+  --color-violet-400: #d98f2b;
+  --color-violet-500: #b86f14;
+  --color-violet-600: #9a550c;
+  --color-violet-700: #7b400b;
+  --color-violet-800: #60310b;
+  --color-violet-900: #4a250a;
+  --color-violet-950: #2b1304;
+
+  --color-sky-50: #edf5f2;
+  --color-sky-100: #d6e7e1;
+  --color-sky-200: #b2d2c7;
+  --color-sky-400: #4c917e;
+  --color-sky-600: #286a59;
+  --color-sky-900: #13372e;
+  --color-sky-950: #0b211c;
+}
+
 :root {
   color-scheme: light;
   --tn-canvas: #f7f4ec;
