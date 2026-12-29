@@ -372,6 +372,7 @@ export function LandingPage() {
           </div>
           <Link to="/register">
             <Button
+              variant="secondary"
               size="lg"
               className="!border-transparent !bg-[#FFFDF9] !text-indigo-800 shadow-md hover:!bg-indigo-50 dark:!bg-indigo-500 dark:!text-white dark:hover:!bg-indigo-400"
             >
@@ -385,4 +386,3 @@ export function LandingPage() {
     </div>
   );
 }
-              variant="secondary"
