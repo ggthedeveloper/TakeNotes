@@ -235,7 +235,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Desktop Top Utility Bar */}
-          <div className="hidden h-14 items-center justify-between border-b border-slate-200/80 bg-white/80 px-6 backdrop-blur-xs lg:flex dark:border-slate-800/80 dark:bg-slate-900/60">
+          <div className="hidden h-14 items-center justify-between border-b border-slate-200/80 bg-[#FFFDF9]/85 px-6 backdrop-blur-xs lg:flex dark:border-slate-800/80 dark:bg-[#1A1813]/75">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs">
               <span className="text-slate-500 dark:text-slate-400">{crumb.group}</span>
               <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
