@@ -46,20 +46,15 @@ Generic video summarizers and single-prompt chatbots flatten technical lectures 
 
 ## Application Screenshots
 
-All screenshots below were captured from the running local application using synthetic demo data.
+All screenshots below were captured from the running local application in **Dark Mode** (`Obsidian Inkwell` theme).
 
+![TakeNotes Landing Page (Dark Mode)](docs/screenshots/landing-workspace.png)
 
-![Manual Transcript Ingestion](docs/screenshots/create-manual-transcript.png)
+![TakeNotes Dashboard (Dark Mode)](docs/screenshots/dashboard-workspace.png)
 
-![Notes Studio with KaTeX Math and Hindi Text](docs/screenshots/notes-katex-multilingual.png)
+![Interactive Demo Showcase (Dark Mode)](docs/screenshots/interactive-demo.png)
 
-![Interactive Demo Comparison](docs/screenshots/interactive-demo.png)
-
-![Document Studio Preview](docs/screenshots/document-studio.png)
-
-![Backup and Recovery](docs/screenshots/backup-and-recovery.png)
-
-Additional screenshots in [`docs/screenshots/`](docs/screenshots/): [`landing-workspace.png`](docs/screenshots/landing-workspace.png), [`dashboard-workspace.png`](docs/screenshots/dashboard-workspace.png), [`source-analysis.png`](docs/screenshots/source-analysis.png), [`handwriting-studio.png`](docs/screenshots/handwriting-studio.png), [`settings-ai-providers.png`](docs/screenshots/settings-ai-providers.png).
+Additional screenshots in [`docs/screenshots/`](docs/screenshots/): [`create-manual-transcript.png`](docs/screenshots/create-manual-transcript.png), [`notes-katex-multilingual.png`](docs/screenshots/notes-katex-multilingual.png), [`document-studio.png`](docs/screenshots/document-studio.png), [`backup-and-recovery.png`](docs/screenshots/backup-and-recovery.png), [`source-analysis.png`](docs/screenshots/source-analysis.png), [`handwriting-studio.png`](docs/screenshots/handwriting-studio.png), [`settings-ai-providers.png`](docs/screenshots/settings-ai-providers.png).
 
 ## Architecture Overview
 
