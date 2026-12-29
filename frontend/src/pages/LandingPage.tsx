@@ -65,7 +65,7 @@ const steps = [
     step: '03',
     title: 'Export Structured Notes',
     description:
-      'Generate clean study material across PDF, Markdown, interactive HTML, or handwritten formats.',
+      'Export clean study material across Professional PDF, Handwritten PDF, Markdown, interactive HTML, PNG, TXT, or SVG.',
   },
 ];
 
