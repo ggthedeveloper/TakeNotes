@@ -37,7 +37,7 @@ const features = [
   },
   {
     icon: Cpu,
-    title: 'Provider-Independent AI Core',
+    title: 'Flashcards, Quizzes & Insights',
     description:
       'Generate source-grounded summaries, SM-2 spaced-repetition flashcards, graded quizzes, and weak-topic analytics.',
   },
