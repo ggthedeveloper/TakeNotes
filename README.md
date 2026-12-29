@@ -52,7 +52,6 @@ All screenshots below were captured from the running local application in **Dark
 
 ![TakeNotes Dashboard (Dark Mode)](docs/screenshots/dashboard-workspace.png)
 
-![Interactive Demo Showcase (Dark Mode)](docs/screenshots/interactive-demo.png)
 
 Additional screenshots in [`docs/screenshots/`](docs/screenshots/): [`create-manual-transcript.png`](docs/screenshots/create-manual-transcript.png), [`notes-katex-multilingual.png`](docs/screenshots/notes-katex-multilingual.png), [`document-studio.png`](docs/screenshots/document-studio.png), [`backup-and-recovery.png`](docs/screenshots/backup-and-recovery.png), [`source-analysis.png`](docs/screenshots/source-analysis.png), [`handwriting-studio.png`](docs/screenshots/handwriting-studio.png), [`settings-ai-providers.png`](docs/screenshots/settings-ai-providers.png).
 
