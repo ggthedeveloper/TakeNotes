@@ -45,7 +45,7 @@ const features = [
     icon: Sparkles,
     title: 'Diagrams, Equations & Examples',
     description:
-      'Architected to capture board diagrams, mathematical notation, and step-by-step problem walkthroughs.',
+      'Runs offline at zero API cost by default, with optional Gemini, OpenAI, Anthropic, OpenRouter, and Ollama adapters.',
   },
 ];
 
