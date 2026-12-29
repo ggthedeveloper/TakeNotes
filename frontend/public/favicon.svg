@@ -7,6 +7,6 @@
     stroke="white"
     stroke-width="1.6"
   />
-  <path d="M12 13.5H19.5M15.75 13.5V19.5" stroke="white" stroke-width="1.9" stroke-linecap="round" />
-  <circle cx="20.5" cy="19.5" r="1.6" fill="#34D399" />
+  <path d="M12 13.5H19.5M15.75 13.5V19.5" stroke="#FFFDF9" stroke-width="1.9" stroke-linecap="round" />
+  <circle cx="20.5" cy="19.5" r="1.6" fill="#E5AC55" />
 </svg>
